@@ -37,8 +37,17 @@ from typing import Any, Dict, List, Optional
 
 # Windows x64 默认安装路径（官方文档给出）；可被环境变量 / PATH 覆盖。
 _DEFAULT_CLI_CANDIDATES = [
+    r"F:\promile\lceda-pro\lceda-pro.exe",
     r"C:\Program Files\lceda-pro\lceda-pro.exe",
     r"C:\Program Files (x86)\lceda-pro\lceda-pro.exe",
+]
+
+# Git Bash 可执行文件：本机实测直管子进程调用会挂起抓不到输出，
+# 必须经 Git Bash 包装执行。可被环境变量 LCEDA_PRO_BASH 覆盖。
+_DEFAULT_BASH_CANDIDATES = [
+    r"F:\promile\Git\bin\bash.exe",
+    r"C:\Program Files\Git\bin\bash.exe",
+    r"C:\Program Files (x86)\Git\bin\bash.exe",
 ]
 
 # 网表提取探针：等待画布/拓扑重建完成后导出 Protel2 网表文本。
@@ -76,11 +85,26 @@ def _resolve_cli(cli_path: Optional[str] = None) -> Optional[str]:
     return None
 
 
+def _resolve_bash(bash_path: Optional[str] = None) -> Optional[str]:
+    """定位 Git Bash 可执行文件；找不到返回 ``None``（退回直连）。"""
+    if bash_path:
+        return bash_path
+    env = os.getenv("LCEDA_PRO_BASH")
+    if env:
+        return env
+    for cand in _DEFAULT_BASH_CANDIDATES:
+        if Path(cand).exists():
+            return cand
+    return None
+
+
 class EDABridge:
     """封装嘉立创 EDA 专业版 CLI 的工程打开与网表导出能力。"""
 
-    def __init__(self, cli_path: Optional[str] = None):
+    def __init__(self, cli_path: Optional[str] = None,
+                 bash_path: Optional[str] = None):
         self.cli_path = cli_path or _resolve_cli(cli_path)
+        self.bash_path = bash_path or _resolve_bash(bash_path)
 
     # ------------------------------------------------------------------ 健康检查
 
@@ -203,7 +227,12 @@ class EDABridge:
             EDABridgeError: 进程无法启动、退出非零且无 JSON、或输出非法 JSON。
         """
         assert self.cli_path is not None
-        cmd = [self.cli_path, *args]
+        if self.bash_path:
+            # 本机实测：直管子进程调用会挂起且抓不到输出，必须经 Git Bash 包装。
+            quoted = " ".join(f'"{a}"' for a in args)
+            cmd = [self.bash_path, "-lc", f'"{self.cli_path}" {quoted}']
+        else:
+            cmd = [self.cli_path, *args]
         try:
             proc = subprocess.run(
                 cmd,
