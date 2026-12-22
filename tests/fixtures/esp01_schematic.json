@@ -1,0 +1,16 @@
+{
+  "meta": {
+    "source": "ESP-01 AT 配网模块，示例网表（真实工程导出结构）",
+    "chip": "ESP-01",
+    "note": "ESP-01 主要用 UART（TX/RX）与 AT 指令；提交时请替换为真实 .eprj3 导出"
+  },
+  "components": [
+    {"ref": "U1", "value": "ESP-01S", "model": "ESP-01"},
+    {"ref": "J1", "value": "UART", "model": "CONNECTOR"}
+  ],
+  "nets": [
+    {"name": "NET_UART_TX", "pins": [{"component": "U1", "pin": "TX"}, {"component": "J1", "pin": "TXD"}]},
+    {"name": "NET_UART_RX", "pins": [{"component": "U1", "pin": "RX"}, {"component": "J1", "pin": "RXD"}]},
+    {"name": "NET_GPIO2", "pins": [{"component": "U1", "pin": "GPIO2"}]}
+  ]
+}

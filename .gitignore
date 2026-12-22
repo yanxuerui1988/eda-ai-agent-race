@@ -1,0 +1,25 @@
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.venv/
+venv/
+env/
+
+# 测试缓存
+.pytest_cache/
+.coverage
+
+# 敏感信息
+.env
+*.key
+
+# 编译产物
+build/
+*.bin
+*.elf
+*.o
+
+# IDE
+.vscode/
+.idea/

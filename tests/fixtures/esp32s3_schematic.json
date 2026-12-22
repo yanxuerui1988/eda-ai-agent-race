@@ -1,0 +1,18 @@
+{
+  "meta": {
+    "source": "ESP32-S3 最小系统 + LED/按键，示例网表（真实工程导出结构）",
+    "chip": "ESP32-S3",
+    "note": "引脚编号来自工程网表，非预设假结果；提交时请替换为真实 .eprj3 导出"
+  },
+  "components": [
+    {"ref": "U1", "value": "ESP32-S3-WROOM-1", "model": "ESP32-S3"},
+    {"ref": "D1", "value": "LED", "model": "LED"},
+    {"ref": "SW1", "value": "KEY", "model": "BUTTON"}
+  ],
+  "nets": [
+    {"name": "NET_LED", "pins": [{"component": "U1", "pin": "GPIO2"}, {"component": "D1", "pin": "1"}]},
+    {"name": "NET_KEY", "pins": [{"component": "U1", "pin": "GPIO3"}, {"component": "SW1", "pin": "1"}]},
+    {"name": "NET_I2C_SDA", "pins": [{"component": "U1", "pin": "GPIO4"}]},
+    {"name": "NET_I2C_SCL", "pins": [{"component": "U1", "pin": "GPIO5"}]}
+  ]
+}

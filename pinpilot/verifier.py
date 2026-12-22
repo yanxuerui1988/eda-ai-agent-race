@@ -1,0 +1,143 @@
+"""verifier.py — 编译 / 烧录 / 串口回读验证（硬件在环 HIL）
+
+职责：
+    1. 对生成代码做静态校验（引脚合法性、验证标记存在）；
+    2.（可选）调用 arduino-cli 编译 / 烧录；
+    3.（可选）打开串口回读 PINPilot_OK 标记判定功能；
+    4. 失败时返回结构化错误，供 Workflow 回灌模型自动改版。
+
+判定规则：
+    - ``static`` 为必过环节；
+    - ``compile`` / ``serial`` 为可选环节：缺少 arduino-cli、未接串口等环境缺失时
+      记为 ``skipped``，不计入失败；只有真实执行后失败才记 FAIL。
+"""
+
+from __future__ import annotations
+
+import os
+import re
+import subprocess
+import time
+from dataclasses import dataclass, field
+from typing import Any, Dict, List, Optional
+
+
+@dataclass
+class VerifyResult:
+    ok: bool
+    stage: str
+    errors: List[str] = field(default_factory=list)
+    log: str = ""
+    skipped: bool = False
+
+
+class Verifier:
+    """硬件在环验证器。"""
+
+    def __init__(self, port: Optional[str] = None, expect_tag: str = "GPIO"):
+        self.port = port
+        self.expect_tag = expect_tag
+        baud = int(os.getenv("PINPILOT_BAUD", "115200"))
+        self.baud = baud
+
+    # ------------------------------------------------------------------ 静态
+
+    def static_check(self, code: str, parsed: Dict[str, Any]) -> VerifyResult:
+        """静态校验：验证标记存在 + 代码非空 + 引脚未越出网表。"""
+        errors: List[str] = []
+        if not code.strip():
+            errors.append("生成代码为空")
+        if "PINPilot_OK" not in code:
+            errors.append("缺少 PINPilot_OK 验证标记，无法做硬件在环判定")
+
+        allowed_pins = {
+            p["chip_pin"].upper().replace("GPIO", "") for p in parsed["pinmux"]
+        }
+        for m in re.finditer(r"#define\s+LED_PIN\s+(\d+)", code):
+            pin = m.group(1)
+            if allowed_pins and pin not in allowed_pins:
+                errors.append(
+                    f"引脚 GPIO{pin} 不在网表允许引脚 {sorted(allowed_pins)} 中（疑似幻觉）"
+                )
+        return VerifyResult(ok=not errors, stage="static", errors=errors)
+
+    # ------------------------------------------------------------------ 编译
+
+    def compile(self, code_path: str, chip: str) -> VerifyResult:
+        """调用 arduino-cli 编译（需安装 Arduino CLI + 对应开发板包）。"""
+        fqbn = {
+            "esp32s3": "esp32:esp32:esp32s3",
+            "esp32": "esp32:esp32:esp32",
+            "esp8266": "esp8266:esp8266:nodemcu",
+            "esp01": "esp8266:esp8266:esp01_1m",
+        }.get(chip)
+        if not fqbn:
+            return VerifyResult(False, "compile", [f"未知芯片编译目标: {chip}"])
+
+        cli = os.getenv("ARDUINO_CLI", "arduino-cli")
+        try:
+            result = subprocess.run(
+                [cli, "compile", "--fqbn", fqbn, os.path.dirname(code_path)],
+                capture_output=True,
+                text=True,
+                timeout=180,
+            )
+        except FileNotFoundError:
+            # 环境未装 arduino-cli：可选环节跳过，不计失败。
+            return VerifyResult(
+                True, "compile",
+                ["未安装 arduino-cli，跳过编译（离线/软件模式正常）"],
+                skipped=True,
+            )
+        if result.returncode != 0:
+            return VerifyResult(False, "compile", [result.stderr[-1000:]], result.stdout)
+        return VerifyResult(True, "compile", log=result.stdout[-1000:])
+
+    # ------------------------------------------------------------------ 串口
+
+    def serial_verify(self, timeout: float = 15.0) -> VerifyResult:
+        """打开串口回读 PINPilot_OK 标记；未指定串口则跳过。"""
+        if not self.port:
+            return VerifyResult(
+                True, "serial", ["未指定 --port，跳过串口验证（软件模式正常）"],
+                skipped=True,
+            )
+        try:
+            import serial  # type: ignore
+        except ImportError:
+            return VerifyResult(False, "serial", ["未安装 pyserial，无法串口验证"])
+        try:
+            with serial.Serial(self.port, self.baud, timeout=1) as ser:
+                deadline = time.time() + timeout
+                buf = ""
+                while time.time() < deadline:
+                    line = ser.readline().decode("utf-8", errors="ignore")
+                    if line:
+                        buf += line
+                        if "PINPilot_OK" in line:
+                            return VerifyResult(True, "serial", log=buf[-2000:])
+        except Exception as exc:  # noqa: BLE001
+            return VerifyResult(False, "serial", [f"串口打开失败: {exc}"])
+        return VerifyResult(False, "serial", [f"{timeout}s 内未收到 PINPilot_OK"], buf[-2000:])
+
+    # ------------------------------------------------------------------ 汇总
+
+    def verify(self, code: str, parsed: Dict[str, Any], code_path: str) -> Dict[str, Any]:
+        """完整验证链：静态 → 编译（可选）→ 串口（可选）。"""
+        stages = [
+            self.static_check(code, parsed),
+            self.compile(code_path, parsed["chip"]),
+            self.serial_verify(),
+        ]
+        # 仅收集非跳过环节的错误；跳过环节视为通过。
+        active_errors = [e for s in stages for e in s.errors if not s.skipped]
+        ok = all(s.ok or s.skipped for s in stages) and stages[0].ok
+        return {
+            "ok": ok,
+            "stages": [
+                {"stage": s.stage, "ok": s.ok, "skipped": s.skipped,
+                 "errors": s.errors, "log": s.log}
+                for s in stages
+            ],
+            "errors": active_errors,
+        }
