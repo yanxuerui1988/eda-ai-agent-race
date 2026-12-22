@@ -11,7 +11,7 @@ from __future__ import annotations
 import os
 import urllib.request
 import json
-from typing import Any, Dict, List
+from typing import Any, Dict, List, Optional
 
 # 芯片手册约束摘要（注入 system prompt，抑制幻觉）
 CHIP_CONSTRAINTS = {
@@ -49,6 +49,9 @@ class LLMProvider:
     name = "base"
     model = "base"
 
+    def __init__(self) -> None:
+        self.last_usage: Optional[Dict[str, Any]] = None
+
     def generate(self, prompt: str, chip: str) -> str:
         raise NotImplementedError
 
@@ -60,14 +63,15 @@ def _use_mock() -> bool:
 
 class DeepSeekProvider(LLMProvider):
     name = "deepseek"
-    model = "deepseek-chat"
+    # 当前可用模型：deepseek-v4-pro（推理）/ deepseek-flash；可用 DEEPSEEK_MODEL 覆盖。
+    model = os.getenv("DEEPSEEK_MODEL", "deepseek-v4-pro")
 
     def generate(self, prompt: str, chip: str) -> str:
         api_key = os.getenv("DEEPSEEK_API_KEY")
         if _use_mock() or not api_key:
             return _mock_generate(prompt, chip, self.name)
         return _call_openai_compatible(
-            "https://api.deepseek.com/chat/completions", api_key, self.model, prompt, chip
+            "https://api.deepseek.com/chat/completions", api_key, self.model, prompt, chip, self
         )
 
 
@@ -80,7 +84,7 @@ class MiniMaxProvider(LLMProvider):
         if _use_mock() or not api_key:
             return _mock_generate(prompt, chip, self.name)
         return _call_openai_compatible(
-            "https://api.minimax.chat/v1/chat/completions", api_key, self.model, prompt, chip
+            "https://api.minimax.chat/v1/chat/completions", api_key, self.model, prompt, chip, self
         )
 
 
@@ -106,7 +110,7 @@ class QwenProvider(LLMProvider):
             return _mock_generate(prompt, chip, self.name)
         return _call_openai_compatible(
             "https://dashscope.aliyuncs.com/compatible-mode/v1/chat/completions",
-            api_key, self.model, prompt, chip,
+            api_key, self.model, prompt, chip, self,
         )
 
 
@@ -135,9 +139,10 @@ def build_messages(prompt: str, chip: str) -> List[Dict[str, str]]:
 
 
 def _call_openai_compatible(
-    url: str, api_key: str, model: str, prompt: str, chip: str
+    url: str, api_key: str, model: str, prompt: str, chip: str,
+    provider: Optional[LLMProvider] = None,
 ) -> str:
-    """调用 OpenAI 兼容接口。"""
+    """调用 OpenAI 兼容接口；把 token 用量挂到 provider.last_usage 便于实测留痕。"""
     payload = {
         "model": model,
         "messages": build_messages(prompt, chip),
@@ -153,6 +158,8 @@ def _call_openai_compatible(
     )
     with urllib.request.urlopen(req, timeout=90) as resp:
         data = json.loads(resp.read().decode("utf-8"))
+    if provider is not None:
+        provider.last_usage = data.get("usage")
     return data["choices"][0]["message"]["content"]
 
 
