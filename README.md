@@ -129,12 +129,12 @@ python tests/test_case1_esp32s3_gpio.py
 
 | 厂商 | 模型 | 状态 | 运行命令示例 |
 |---|---|---|---|
-| DeepSeek | deepseek-chat | 待测 | `--model deepseek` |
+| DeepSeek | deepseek-v4-pro | ✅ 已实测（Case1 ESP32-S3 网表 fixture，静态校验通过；可用 `DEEPSEEK_MODEL` 切换 deepseek-flash） | `--model deepseek` |
 | MiniMax | MiniMax-Text-01 | 待测 | `--model minimax` |
 | Anthropic | Claude | 待测 | `--model claude` |
 | 阿里 | 通义千问 | 待测 | `--model qwen` |
 
-> 提交前请将"待测"更新为实测结果，并附运行记录。
+> 实测记录见 `docs/模型实测记录.md`。模型名可经环境变量覆盖：`DEEPSEEK_MODEL`。
 
 ## 演示视频
 

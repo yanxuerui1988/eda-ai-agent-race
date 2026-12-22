@@ -53,8 +53,13 @@ class Verifier:
         allowed_pins = {
             p["chip_pin"].upper().replace("GPIO", "") for p in parsed["pinmux"]
         }
-        for m in re.finditer(r"#define\s+LED_PIN\s+(\d+)", code):
-            pin = m.group(1)
+        # 收集代码里出现的引脚编号：引脚宏、GPIO_NUM_x、Arduino 数字引脚。
+        declared = re.findall(
+            r"#define\s+\w*(?:PIN|LED|KEY|GPIO)\w*\s+(\d+)", code
+        )
+        gpio_num = re.findall(r"GPIO_NUM_(\d+)", code)
+        arduino = re.findall(r"(?:pinMode|digitalWrite|digitalRead)\(\s*(\d+)", code)
+        for pin in (*declared, *gpio_num, *arduino):
             if allowed_pins and pin not in allowed_pins:
                 errors.append(
                     f"引脚 GPIO{pin} 不在网表允许引脚 {sorted(allowed_pins)} 中（疑似幻觉）"
