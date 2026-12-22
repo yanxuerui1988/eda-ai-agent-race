@@ -8,7 +8,7 @@
 
 ## 一句话简介
 
-给 PinPilot 一个嘉立创 EDA 的 `.eprj3` 工程，它会读出真实网表 → 识别主控与外设连接 → 生成引脚复用表和 BSP/驱动代码 → 编译烧录到你手上的 ESP32 开发板 → 串口回读验证功能是否真的可用。生成的每一行引脚编号都来自工程网表，而不是模型的凭空想象。
+给 PinPilot 一个嘉立创 EDA 的工程（`.eprj3` 文件夹工程，或旧版 `.eprj2` 单文件工程），它会读出真实网表 → 识别主控与外设连接 → 生成引脚复用表和 BSP/驱动代码 → 编译烧录到你手上的 ESP32 开发板 → 串口回读验证功能是否真的可用。生成的每一行引脚编号都来自工程网表，而不是模型的凭空想象。
 
 ## 它解决什么问题
 
@@ -20,7 +20,7 @@ PinPilot 把**工程网表作为 AI 上下文**，把**实物板作为验证终�
 
 ## 功能特性
 
-- ✅ 实质接入嘉立创 EDA CLI / `.eprj3` 工程，导出并解析原生网表（非预设假结果）
+- ✅ 实质接入嘉立创 EDA CLI / 工程文件，导出并解析原生 Protel2 网表（非预设假结果；已用真实工程跑通导出）
 - ✅ 从网表识别主控芯片与外设连接，自动生成 `pinmux.csv` 引脚复用表
 - ✅ 接入大模型（DeepSeek / MiniMax / Claude / 通义等）生成 BSP 初始化与外设驱动代码
 - ✅ 编译 + 烧录 + 串口回读，硬件在环验证（HIL）
@@ -30,8 +30,8 @@ PinPilot 把**工程网表作为 AI 上下文**，把**实物板作为验证终�
 ## 整体架构
 
 ```
-EDA 工程 (.eprj3)
-   → [eda_bridge] 导出网表
+EDA 工程 (.eprj2 / .eprj3)
+   → [eda_bridge] 导出 Protel2 网表
    → [netlist_parser] 识别主控 + 外设连接 → pinmux.csv
    → [llm + codegen] 注入芯片手册约束 → 生成 BSP/驱动代码
    → [verifier] 编译 → 烧录 → 串口回读验证
@@ -64,7 +64,7 @@ export DASHSCOPE_API_KEY=sk-xxxx       # 可选，通义千问
 
 ## 运行
 
-完整链路（需接实物板，替换为你自己的 .eprj3 工程）：
+完整链路（需接实物板，替换为你自己的工程文件）：
 
 ```bash
 # 输入一个嘉立创 EDA 工程，端到端跑通并做硬件验证
@@ -88,7 +88,7 @@ python -m pinpilot.cli run \
 
 ```bash
 # 只导出并解析网表
-python -m pinpilot.cli parse --project path/to/proj.eprj3
+python -m pinpilot.cli parse --project path/to/proj.eprj2
 
 # 只生成代码（不烧录）
 python -m pinpilot.cli generate --netlist path/to/netlist.json --chip esp32s3
@@ -109,7 +109,8 @@ python -m pinpilot.cli generate --netlist path/to/netlist.json --chip esp32s3
 - `tests/test_case1_esp32s3_gpio.py`
 - `tests/test_case2_esp8266_wifi.py`
 - `tests/test_case3_esp01_at.py`
-- `tests/fixtures/`（网表样例）
+- `tests/test_protel2_parser.py`（Protel2 解析单测，基于真实工程导出的网表）
+- `tests/fixtures/`（网表样例；其中 `sample_from_real_project.json` 与 `quickstart_netlist.protel2.net` 由真实 `.eprj2` 工程经 `lceda-pro` 导出，非手工构造）
 
 运行全部案例（**离线可复现，无需 API Key / 实物板**）：
 
@@ -154,16 +155,17 @@ esp32-pinpilot/
 ├── requirements.txt
 ├── pinpilot/                 核心包
 │   ├── cli.py                CLI 入口
-│   ├── eda_bridge.py         嘉立创 EDA CLI / .eprj3 接入
+│   ├── eda_bridge.py         嘉立创 EDA CLI / 工程文件接入与 Protel2 解析
 │   ├── netlist_parser.py     网表解析 + 引脚复用表生成
 │   ├── llm.py                多模型适配层
 │   ├── codegen.py            BSP/驱动代码生成
 │   └── verifier.py           编译/烧录/串口验证
-├── tests/                    3 个可运行测试案例
+├── tests/                    3 个可运行测试案例 + 解析单测
 │   ├── test_case1_esp32s3_gpio.py
 │   ├── test_case2_esp8266_wifi.py
 │   ├── test_case3_esp01_at.py
-│   └── fixtures/             网表样例
+│   ├── test_protel2_parser.py
+│   └── fixtures/             网表样例（含真实工程导出网表）
 └── docs/                     立项书等文档
 ```
 

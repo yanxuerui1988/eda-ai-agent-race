@@ -24,6 +24,12 @@ build/
 pinmux.csv
 generated.ino
 *.net
+# 入库的真实导出网表 fixture（例外于上面的 *.net）
+!tests/fixtures/*.net
+
+# 本地 CLI 排查 / 探针临时产物（不入库）
+real_proj/
+run_real.py
 
 # IDE
 .vscode/
