@@ -20,6 +20,11 @@ build/
 *.elf
 *.o
 
+# 运行输出产物
+pinmux.csv
+generated.ino
+*.net
+
 # IDE
 .vscode/
 .idea/
