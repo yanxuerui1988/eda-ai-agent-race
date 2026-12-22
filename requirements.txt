@@ -1,17 +1,11 @@
 # PinPilot 依赖
-# 核心：Python 3.9+
+# 核心：Python 3.9+；大模型 HTTP 调用走标准库 urllib，无需 requests。
 
-# HTTP 调用大模型 API
-requests>=2.31.0
-
-# 串口通信（硬件在环验证）
+# 串口通信（硬件在环验证，可选；未装时串口环节记为 skipped）
 pyserial>=3.5
 
 # 测试
 pytest>=7.4.0
 
-# 配置文件解析
-pyyaml>=6.0
-
-# 可选：如用 OpenAI 兼容接口
+# 可选：如改用 OpenAI 兼容 SDK
 # openai>=1.0.0
