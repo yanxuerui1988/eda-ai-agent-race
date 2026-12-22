@@ -1,2 +1,174 @@
-# eda-ai-agent-race
-嘉立创EDA AI生态热身赛参赛项目
+# PinPilot — 嵌入式开发 AI 助手（ESP32 专项）
+
+> 从嘉立创 EDA 工程网表出发，让 AI 自动生成 ESP32 系列主控的引脚复用表与 BSP 驱动代码，并用真实开发板完成硬件在环验证。
+
+**参赛话题：#嘉立创EDA AI生态热身赛**
+
+---
+
+## 一句话简介
+
+给 PinPilot 一个嘉立创 EDA 的 `.eprj3` 工程，它会读出真实网表 → 识别主控与外设连接 → 生成引脚复用表和 BSP/驱动代码 → 编译烧录到你手上的 ESP32 开发板 → 串口回读验证功能是否真的可用。生成的每一行引脚编号都来自工程网表，而不是模型的凭空想象。
+
+## 它解决什么问题
+
+- 人工对照原理图网表 + datasheet 整理 ESP32 引脚复用表，费时且易错；
+- 通用大模型写 ESP32 代码时"看不到"你的具体工程，引脚常常对不上；
+- AI 生成的固件"看起来对、烧进去不亮"，缺少真实硬件的验证闭环。
+
+PinPilot 把**工程网表作为 AI 上下文**，把**实物板作为验证终点**，形成可复现的闭环。
+
+## 功能特性
+
+- ✅ 实质接入嘉立创 EDA CLI / `.eprj3` 工程，导出并解析原生网表（非预设假结果）
+- ✅ 从网表识别主控芯片与外设连接，自动生成 `pinmux.csv` 引脚复用表
+- ✅ 接入大模型（DeepSeek / MiniMax / Claude / 通义等）生成 BSP 初始化与外设驱动代码
+- ✅ 编译 + 烧录 + 串口回读，硬件在环验证（HIL）
+- ✅ 失败时把错误回灌模型自动改版重验（Workflow 闭环）
+- ✅ 同套 Workflow 覆盖 ESP32-S3 / ESP32 / ESP8266 / ESP-01 四种芯片
+
+## 整体架构
+
+```
+EDA 工程 (.eprj3)
+   → [eda_bridge] 导出网表
+   → [netlist_parser] 识别主控 + 外设连接 → pinmux.csv
+   → [llm + codegen] 注入芯片手册约束 → 生成 BSP/驱动代码
+   → [verifier] 编译 → 烧录 → 串口回读验证
+   → 通过即交付；失败则错误回灌 → 自动改版重验
+```
+
+---
+
+## 安装
+
+```bash
+# 1. 安装 Python 依赖
+pip install -r requirements.txt
+
+# 2. 安装嘉立创 EDA 专业版（CLI 内置其中，V4.1.70+）
+#    下载：https://lceda.cn/page/download
+#    本机 CLI 路径：F:\promile\lceda-pro\lceda-pro.exe
+#    若不在 PATH，可设环境变量 LCEDA_PRO_CLI 指向该 exe；浏览器在线版不支持 CLI。
+
+# 3.（可选，硬件在环验证需要）安装芯片 SDK
+#    ESP32-S3 / ESP32：ESP-IDF  https://docs.espressif.com/projects/esp-idf/
+#    ESP8266 / ESP-01：Arduino IDE + ESP8266 开发板包
+
+# 4. 配置大模型 API Key（支持多家，至少一家）
+export DEEPSEEK_API_KEY=sk-xxxx        # 推荐
+export MINIMAX_API_KEY=xxxx            # 可选，兼容性加分
+export ANTHROPIC_API_KEY=sk-xxxx       # 可选
+export DASHSCOPE_API_KEY=sk-xxxx       # 可选，通义千问
+```
+
+## 运行
+
+完整链路（需接实物板，替换为你自己的 .eprj3 工程）：
+
+```bash
+# 输入一个嘉立创 EDA 工程，端到端跑通并做硬件验证
+python -m pinpilot.cli run \
+  --project ./your-project.eprj3 \
+  --chip esp32s3 \
+  --model deepseek \
+  --port COM3
+```
+
+纯软件模式（无实物板，用内置网表 fixtures 跑 L1–L3）：
+
+```bash
+python -m pinpilot.cli run \
+  --netlist ./tests/fixtures/esp32s3_schematic.json \
+  --chip esp32s3 \
+  --model deepseek
+```
+
+单步调试：
+
+```bash
+# 只导出并解析网表
+python -m pinpilot.cli parse --project path/to/proj.eprj3
+
+# 只生成代码（不烧录）
+python -m pinpilot.cli generate --netlist path/to/netlist.json --chip esp32s3
+```
+
+---
+
+## 测试案例（3 个可运行案例）
+
+| 案例 | 芯片 | 目标 | 验证判据 |
+|---|---|---|---|
+| Case 1 | ESP32-S3 | 从网表生成 LED/按键 GPIO 的引脚复用表与 BSP 初始化代码 | 烧录后 LED 闪烁，串口打印 `PINPilot_OK:GPIO` |
+| Case 2 | ESP8266 | 生成 Wi-Fi STA 模式初始化驱动代码 | 烧录后连接 AP，串口打印 `PINPilot_OK:WIFI` 及 IP |
+| Case 3 | ESP-01 | 生成 AT 指令配网交互代码 | 串口发送 AT 指令，返回 `OK` / `WIFI CONNECTED` |
+
+每个案例均包含：输入网表 fixture、预期引脚复用表、预期代码片段、验证脚本。详见：
+
+- `tests/test_case1_esp32s3_gpio.py`
+- `tests/test_case2_esp8266_wifi.py`
+- `tests/test_case3_esp01_at.py`
+- `tests/fixtures/`（网表样例）
+
+运行全部案例（**离线可复现，无需 API Key / 实物板**）：
+
+```bash
+export PINPILOT_MOCK=1     # Windows: set PINPILOT_MOCK=1
+pytest tests/ -v
+# 或逐个运行，无需 pytest：
+python tests/test_case1_esp32s3_gpio.py
+```
+
+> 说明：设置 `PINPILOT_MOCK=1` 时，模型返回内置示例代码，三个案例纯离线跑通，方便评委复现；不设置时走真实模型 API。`--dry-run` / 无 `--port` 时跳过烧录与串口，只验证解析与生成；带 `--port` 且接实物板时，运行真实硬件在环验证。
+
+## 模型兼容性
+
+同一作品版本、同一组测试样例，横向实测多家厂商。实测通过的厂商越多，兼容性加分越多。
+
+| 厂商 | 模型 | 状态 | 运行命令示例 |
+|---|---|---|---|
+| DeepSeek | deepseek-chat | 待测 | `--model deepseek` |
+| MiniMax | MiniMax-Text-01 | 待测 | `--model minimax` |
+| Anthropic | Claude | 待测 | `--model claude` |
+| 阿里 | 通义千问 | 待测 | `--model qwen` |
+
+> 提交前请将"待测"更新为实测结果，并附运行记录。
+
+## 演示视频
+
+见 `演示视频脚本.md`（含分镜、时长、话术、异常处理演示）。发布平台不限，须带话题 `#嘉立创EDA AI生态热身赛`，评审期间保持可访问。
+
+## 目标验收表
+
+见 `目标验收表.md` —— 逐条对照立项目标的完成情况与核验依据。
+
+## 目录结构
+
+```
+esp32-pinpilot/
+├── README.md                 本文件
+├── 立项书.md                 报名立项材料
+├── 目标验收表.md             验收对照表
+├── 演示视频脚本.md           视频分镜脚本
+├── requirements.txt
+├── pinpilot/                 核心包
+│   ├── cli.py                CLI 入口
+│   ├── eda_bridge.py         嘉立创 EDA CLI / .eprj3 接入
+│   ├── netlist_parser.py     网表解析 + 引脚复用表生成
+│   ├── llm.py                多模型适配层
+│   ├── codegen.py            BSP/驱动代码生成
+│   └── verifier.py           编译/烧录/串口验证
+├── tests/                    3 个可运行测试案例
+│   ├── test_case1_esp32s3_gpio.py
+│   ├── test_case2_esp8266_wifi.py
+│   ├── test_case3_esp01_at.py
+│   └── fixtures/             网表样例
+└── docs/                     立项书等文档
+```
+
+## 参赛信息
+
+- 赛事：嘉立创EDA AI驱动硬件开发工具生态热身赛
+- 赛道：AI Agent 赛道
+- 参赛话题：`#嘉立创EDA AI生态热身赛`
