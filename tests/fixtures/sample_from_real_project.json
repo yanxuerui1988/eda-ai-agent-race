@@ -1,0 +1,574 @@
+{
+  "meta": {
+    "source": "lceda-pro CLI 真实工程导出（快速入门示例：波形产生与变换）",
+    "session": "53852a4e-ad1c-4c46-9c35-4c601b0b3811",
+    "format": "Protel2",
+    "chip": "",
+    "note": "由真实 .eprj2 工程经 lceda-pro 导出的 Protel2 网表解析得到；非手工构造"
+  },
+  "components": [
+    {
+      "ref": "DC1",
+      "value": "DC005-T20",
+      "model": "DC-IN-TH_DC005-T20"
+    },
+    {
+      "ref": "D1",
+      "value": "1N4148TR",
+      "model": "DO-35_BD2.0-L4.2-P8.20-D0.5-RD"
+    },
+    {
+      "ref": "U1",
+      "value": "DB301V-5.0-2P-BU-P",
+      "model": "CONN-TH_2P-P5.00_DB301V-5.0-2P-BU-P"
+    },
+    {
+      "ref": "R1",
+      "value": "1k",
+      "model": "RES-TH_BD2.2-L6.5-P10.50-D0.6"
+    },
+    {
+      "ref": "R2",
+      "value": "20k",
+      "model": "RES-TH_BD2.2-L6.5-P10.50-D0.6"
+    },
+    {
+      "ref": "R3",
+      "value": "100k",
+      "model": "RES-TH_BD2.5-L6.5-P10.50-D0.6"
+    },
+    {
+      "ref": "R6",
+      "value": "47k",
+      "model": "RES-TH_BD2.4-L6.3-P10.30-D0.6"
+    },
+    {
+      "ref": "R7",
+      "value": "16k",
+      "model": "RES-TH_BD2.4-L6.3-P10.30-D0.6"
+    },
+    {
+      "ref": "R8",
+      "value": "10k",
+      "model": "RES-ADJ-TH_3296W"
+    },
+    {
+      "ref": "R10",
+      "value": "100",
+      "model": "RES-ADJ-TH_3296W"
+    },
+    {
+      "ref": "LED1",
+      "value": "204-10SDRD/S530-A3-L",
+      "model": "LED-TH_BD3.8-P2.54-FD"
+    },
+    {
+      "ref": "P2",
+      "value": "2.54-1*2P母",
+      "model": "HDR-TH_2P-P2.54-V-F"
+    },
+    {
+      "ref": "P1",
+      "value": "2.54-1*2P母",
+      "model": "HDR-TH_2P-P2.54-V-F"
+    },
+    {
+      "ref": "P5",
+      "value": "2.54-1*2P母",
+      "model": "HDR-TH_2P-P2.54-V-F"
+    },
+    {
+      "ref": "P3",
+      "value": "2.54-1*2P母",
+      "model": "HDR-TH_2P-P2.54-V-F"
+    },
+    {
+      "ref": "P6",
+      "value": "2.54-1*2P母",
+      "model": "HDR-TH_2P-P2.54-V-F"
+    },
+    {
+      "ref": "P4",
+      "value": "2.54-1*2P母",
+      "model": "HDR-TH_2P-P2.54-V-F"
+    },
+    {
+      "ref": "C1",
+      "value": "47nF",
+      "model": "CAP-TH_L6.5-W3.0-P5.00-D0.6"
+    },
+    {
+      "ref": "C2",
+      "value": "10nF",
+      "model": "CAP-TH_L6.5-W3.0-P5.00-D0.6"
+    },
+    {
+      "ref": "C4",
+      "value": "100nF",
+      "model": "CAP-TH_L6.5-W3.0-P5.00-D0.6"
+    },
+    {
+      "ref": "C5",
+      "value": "100uF",
+      "model": "CAP-TH_BD5.0-P2.00-D0.5-FD"
+    },
+    {
+      "ref": "D3",
+      "value": "1N4148TR",
+      "model": "DO-35_BD2.0-L4.2-P8.20-D0.5-RD"
+    },
+    {
+      "ref": "R5",
+      "value": "10k",
+      "model": "RES-ADJ-TH_3296W"
+    },
+    {
+      "ref": "D2",
+      "value": "1N4148TR",
+      "model": "DO-35_BD2.0-L4.2-P8.20-D0.5-RD"
+    },
+    {
+      "ref": "C6",
+      "value": "10uF",
+      "model": "CAP-TH_BD5.0-P2.00-D0.5-FD"
+    },
+    {
+      "ref": "U3",
+      "value": "TL072CP",
+      "model": "DIP-8_L9.6-W6.4-P2.54-LS7.6-BL-1_1"
+    },
+    {
+      "ref": "R11",
+      "value": "8.2kΩ",
+      "model": "RES-TH_BD2.3-L6.5-P10.50-D0.5"
+    },
+    {
+      "ref": "C3",
+      "value": "100nF",
+      "model": "CAP-TH_L6.5-W3.0-P5.00-D0.6"
+    },
+    {
+      "ref": "C7",
+      "value": "100nF",
+      "model": "CAP-TH_L6.5-W3.0-P5.00-D0.6"
+    },
+    {
+      "ref": "R4",
+      "value": "47k",
+      "model": "RES-TH_BD2.4-L6.3-P10.30-D0.6"
+    },
+    {
+      "ref": "C8",
+      "value": "10uF",
+      "model": "CAP-TH_BD5.0-P2.00-D0.5-FD"
+    },
+    {
+      "ref": "R9",
+      "value": "1k",
+      "model": "RES-TH_BD2.2-L6.5-P10.50-D0.6"
+    },
+    {
+      "ref": "U4",
+      "value": "100kHz",
+      "model": "PDIP-8_L9.5-W6.4-P2.54-LS7.6-BL"
+    }
+  ],
+  "nets": [
+    {
+      "name": "GND",
+      "pins": [
+        {
+          "component": "DC1",
+          "pin": "3"
+        },
+        {
+          "component": "DC1",
+          "pin": "2"
+        },
+        {
+          "component": "U1",
+          "pin": "1"
+        },
+        {
+          "component": "R3",
+          "pin": "1"
+        },
+        {
+          "component": "R6",
+          "pin": "2"
+        },
+        {
+          "component": "R10",
+          "pin": "1"
+        },
+        {
+          "component": "LED1",
+          "pin": "2"
+        },
+        {
+          "component": "P2",
+          "pin": "1"
+        },
+        {
+          "component": "P2",
+          "pin": "2"
+        },
+        {
+          "component": "P5",
+          "pin": "1"
+        },
+        {
+          "component": "P5",
+          "pin": "2"
+        },
+        {
+          "component": "P6",
+          "pin": "1"
+        },
+        {
+          "component": "P6",
+          "pin": "2"
+        },
+        {
+          "component": "C1",
+          "pin": "1"
+        },
+        {
+          "component": "C2",
+          "pin": "2"
+        },
+        {
+          "component": "C4",
+          "pin": "1"
+        },
+        {
+          "component": "C5",
+          "pin": "2"
+        },
+        {
+          "component": "U3",
+          "pin": "4"
+        },
+        {
+          "component": "R9",
+          "pin": "1"
+        },
+        {
+          "component": "U4",
+          "pin": "1"
+        }
+      ]
+    },
+    {
+      "name": "VCC_IN",
+      "pins": [
+        {
+          "component": "DC1",
+          "pin": "1"
+        },
+        {
+          "component": "D1",
+          "pin": "2"
+        },
+        {
+          "component": "U1",
+          "pin": "2"
+        },
+        {
+          "component": "R1",
+          "pin": "1"
+        },
+        {
+          "component": "P1",
+          "pin": "1"
+        },
+        {
+          "component": "P1",
+          "pin": "2"
+        }
+      ]
+    },
+    {
+      "name": "VCC",
+      "pins": [
+        {
+          "component": "D1",
+          "pin": "1"
+        },
+        {
+          "component": "R8",
+          "pin": "3"
+        },
+        {
+          "component": "C5",
+          "pin": "1"
+        },
+        {
+          "component": "U3",
+          "pin": "8"
+        },
+        {
+          "component": "R4",
+          "pin": "1"
+        },
+        {
+          "component": "U4",
+          "pin": "8"
+        },
+        {
+          "component": "U4",
+          "pin": "4"
+        }
+      ]
+    },
+    {
+      "name": "$1N6954",
+      "pins": [
+        {
+          "component": "R1",
+          "pin": "2"
+        },
+        {
+          "component": "LED1",
+          "pin": "1"
+        }
+      ]
+    },
+    {
+      "name": "$1N13327",
+      "pins": [
+        {
+          "component": "R2",
+          "pin": "2"
+        },
+        {
+          "component": "C6",
+          "pin": "2"
+        }
+      ]
+    },
+    {
+      "name": "$1N13796",
+      "pins": [
+        {
+          "component": "R2",
+          "pin": "1"
+        },
+        {
+          "component": "R3",
+          "pin": "2"
+        },
+        {
+          "component": "R11",
+          "pin": "1"
+        }
+      ]
+    },
+    {
+      "name": "$1N15740",
+      "pins": [
+        {
+          "component": "R6",
+          "pin": "1"
+        },
+        {
+          "component": "U3",
+          "pin": "3"
+        },
+        {
+          "component": "R4",
+          "pin": "2"
+        }
+      ]
+    },
+    {
+      "name": "$1N15475",
+      "pins": [
+        {
+          "component": "R7",
+          "pin": "2"
+        },
+        {
+          "component": "U3",
+          "pin": "2"
+        },
+        {
+          "component": "C3",
+          "pin": "1"
+        }
+      ]
+    },
+    {
+      "name": "$1N15445",
+      "pins": [
+        {
+          "component": "R7",
+          "pin": "1"
+        },
+        {
+          "component": "U3",
+          "pin": "1"
+        },
+        {
+          "component": "C7",
+          "pin": "1"
+        },
+        {
+          "component": "C8",
+          "pin": "1"
+        }
+      ]
+    },
+    {
+      "name": "$1N10436",
+      "pins": [
+        {
+          "component": "R8",
+          "pin": "1"
+        },
+        {
+          "component": "R8",
+          "pin": "2"
+        },
+        {
+          "component": "D3",
+          "pin": "2"
+        },
+        {
+          "component": "R5",
+          "pin": "3"
+        },
+        {
+          "component": "U4",
+          "pin": "7"
+        }
+      ]
+    },
+    {
+      "name": "$1N14821",
+      "pins": [
+        {
+          "component": "R10",
+          "pin": "2"
+        },
+        {
+          "component": "R10",
+          "pin": "3"
+        },
+        {
+          "component": "R11",
+          "pin": "2"
+        },
+        {
+          "component": "C3",
+          "pin": "2"
+        },
+        {
+          "component": "C7",
+          "pin": "2"
+        }
+      ]
+    },
+    {
+      "name": "VO1",
+      "pins": [
+        {
+          "component": "P3",
+          "pin": "1"
+        },
+        {
+          "component": "P3",
+          "pin": "2"
+        },
+        {
+          "component": "C4",
+          "pin": "2"
+        },
+        {
+          "component": "C6",
+          "pin": "1"
+        },
+        {
+          "component": "U4",
+          "pin": "3"
+        }
+      ]
+    },
+    {
+      "name": "VO2",
+      "pins": [
+        {
+          "component": "P4",
+          "pin": "1"
+        },
+        {
+          "component": "P4",
+          "pin": "2"
+        },
+        {
+          "component": "C8",
+          "pin": "2"
+        },
+        {
+          "component": "R9",
+          "pin": "2"
+        }
+      ]
+    },
+    {
+      "name": "$1N22192",
+      "pins": [
+        {
+          "component": "C1",
+          "pin": "2"
+        },
+        {
+          "component": "D3",
+          "pin": "1"
+        },
+        {
+          "component": "D2",
+          "pin": "2"
+        },
+        {
+          "component": "U4",
+          "pin": "6"
+        },
+        {
+          "component": "U4",
+          "pin": "2"
+        }
+      ]
+    },
+    {
+      "name": "$1N9962",
+      "pins": [
+        {
+          "component": "C2",
+          "pin": "1"
+        },
+        {
+          "component": "U4",
+          "pin": "5"
+        }
+      ]
+    },
+    {
+      "name": "$1N10660",
+      "pins": [
+        {
+          "component": "R5",
+          "pin": "1"
+        },
+        {
+          "component": "R5",
+          "pin": "2"
+        },
+        {
+          "component": "D2",
+          "pin": "1"
+        }
+      ]
+    }
+  ]
+}

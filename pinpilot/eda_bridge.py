@@ -50,12 +50,25 @@ _DEFAULT_BASH_CANDIDATES = [
     r"C:\Program Files (x86)\Git\bin\bash.exe",
 ]
 
-# 网表提取探针：等待画布/拓扑重建完成后导出 Protel2 网表文本。
-# 字段签名以本机 `lceda-pro doc api` 核对为准。
+# 网表提取探针：先打开并激活原理图页（网表/DRC/图元接口仅对已激活的原理图文档有效），
+# 等画布/拓扑重建完成后导出 Protel2 网表文本。
+# 字段签名以本机 `lceda-pro doc api` 核对为准：
+#   dmt_Schematic.getAllSchematicPagesInfo / dmt_EditorControl.openDocument /
+#   dmt_EditorControl.waitForDocumentReady / dmt_EditorControl.activateDocument /
+#   sch_Document.waitForAllDocsConsistent / sch_ManufactureData.getNetlistFile
 _NETLIST_PROBE_JS = """\
-const r = await eda.sch_Document.waitForAllDocsConsistent({ timeoutMs: 60000 });
-if (!r || !r.ok) throw new Error('docs not consistent: ' + JSON.stringify(r));
+const pages = await eda.dmt_Schematic.getAllSchematicPagesInfo();
+if (!pages || !pages.length) throw new Error('工程内未找到原理图图页');
+const page = pages[0];
+const tabId = await eda.dmt_EditorControl.openDocument(page.uuid);
+if (!tabId) throw new Error('打开原理图图页失败: ' + page.uuid);
+const ready = await eda.dmt_EditorControl.waitForDocumentReady(tabId, 60000);
+if (!ready) throw new Error('原理图图页未就绪: ' + page.name);
+await eda.dmt_EditorControl.activateDocument(tabId);
+const wait = await eda.sch_Document.waitForAllDocsConsistent({ timeoutMs: 60000 });
+if (!wait || !wait.ok) throw new Error('docs not consistent: ' + JSON.stringify(wait));
 const f = await eda.sch_ManufactureData.getNetlistFile('PinPilot_NET', 'Protel2');
+if (!f) throw new Error('网表文件为空（当前激活文档可能不是原理图）');
 const text = await f.text();
 return { name: f.name, size: f.size, text };
 """
@@ -141,8 +154,8 @@ class EDABridge:
         proj = Path(project)
         if not proj.exists():
             raise EDABridgeError(f"工程文件不存在: {project}")
-        if proj.suffix.lower() != ".eprj3":
-            raise EDABridgeError(f"不是 .eprj3 工程: {project}")
+        if proj.suffix.lower() not in (".eprj", ".eprj2", ".eprj3", ".elib"):
+            raise EDABridgeError(f"不支持的工程文件: {project}")
         if not self.cli_path:
             raise EDABridgeError(
                 "未找到 lceda-pro CLI：请先安装嘉立创 EDA 专业版 V4.1.70+ 桌面客户端"
@@ -280,27 +293,64 @@ class EDABridge:
 
 # ------------------------------------------------------------------ Protel2 解析
 
-# Protel2 条目：设计符(字母+数字) - 引脚号，后面跟封装/类型等附属字段。
+# 元件段：方括号块，内部为交替出现的“字段名 / 字段值”行（DESIGNATOR/FOOTPRINT/PARTTYPE/Value…）。
+_COMP_BLOCK_RE = re.compile(r"\[([^\]]*)\]", re.S)
+# 网络段：圆括号块，首行网络名，后续行为 ``设计符-引脚 …`` 条目。
+_NET_BLOCK_RE = re.compile(r"\(([^()]*)", re.S)
+# 条目：设计符(字母+数字) - 引脚号，后面跟封装/类型/方向等附属字段。
 _PIN_RE = re.compile(r"^\s*([A-Za-z]+\d+)-([^\s]+)")
+
+
+def _parse_component_block(block: str) -> Optional[Dict[str, str]]:
+    """解析单个元件段方括号块，提取位号 / 型号 / 封装。"""
+    lines = [ln.strip() for ln in block.splitlines() if ln.strip()]
+    fields: Dict[str, str] = {}
+    i = 0
+    while i + 1 < len(lines):
+        fields[lines[i]] = lines[i + 1]
+        i += 2
+    ref = fields.get("DESIGNATOR", "")
+    if not ref:
+        return None
+    return {
+        "ref": ref,
+        "value": fields.get("Value") or fields.get("PARTTYPE") or "",
+        "model": fields.get("FOOTPRINT") or "",
+    }
 
 
 def parse_protel2(text: str, source: str, session: str = "") -> Dict[str, Any]:
     """把 Protel2 文本网表解析为统一结构。
 
-    Protel2 分组形如::
+    Protel2 分两段::
 
-        (
+        [                                  # 元件段（方括号）
+        DESIGNATOR
+        DC1
+        FOOTPRINT
+        DC-IN-TH_DC005-T20
+        PARTTYPE
+        DC005-T20
+        ...
+        *
+        ]
+
+        (                                  # 网络段（圆括号）
         GND
         R2-2 0603WAF1002T5E-2 Input
         C1-2 ...
         )
 
-    每组第一行是网络名，其余行为 ``设计符-引脚`` 条目。
+    元件段提供位号/型号/封装；网络段首行为网络名，其余行为 ``设计符-引脚`` 条目。
     """
-    nets: List[Dict[str, Any]] = []
     components: Dict[str, Dict[str, str]] = {}
+    for block in _COMP_BLOCK_RE.findall(text):
+        comp = _parse_component_block(block)
+        if comp:
+            components[comp["ref"]] = comp
 
-    for block in re.findall(r"\(([^()]*)", text):
+    nets: List[Dict[str, Any]] = []
+    for block in _NET_BLOCK_RE.findall(text):
         lines = [ln.strip() for ln in block.splitlines() if ln.strip()]
         if not lines:
             continue

@@ -26,7 +26,7 @@ def _load_netlist(args) -> dict:
         return bridge.load_netlist(args.netlist)
     if args.project:
         return bridge.export_netlist(args.project)
-    raise EDABridgeError("请提供 --project (.eprj3) 或 --netlist (JSON)，或 --dry-run")
+    raise EDABridgeError("请提供 --project (.eprj2/.eprj3) 或 --netlist (JSON)，或 --dry-run")
 
 
 def cmd_parse(args) -> int:
@@ -98,7 +98,7 @@ def build_parser() -> argparse.ArgumentParser:
     sub = p.add_subparsers(dest="cmd")
 
     def common(sp):
-        sp.add_argument("--project", help=".eprj3 工程路径（真实 EDA 接入）")
+        sp.add_argument("--project", help="EDA 工程路径（.eprj/.eprj2/.eprj3/.elib，真实 EDA 接入）")
         sp.add_argument("--netlist", help="已导出的网表 JSON（dry-run/fixtures）")
         sp.add_argument("--chip", help="芯片型号，如 esp32s3；不填则自动识别")
         sp.add_argument("--dry-run", action="store_true",
