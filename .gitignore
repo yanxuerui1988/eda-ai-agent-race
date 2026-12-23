@@ -34,3 +34,9 @@ run_real.py
 # IDE
 .vscode/
 .idea/
+
+# 真机构建产物与按芯片生成的中间目录（样例代码见 generated_*_deepseek.ino）
+build_*/
+generated_*/
+/generated_*.ino
+!/generated_*_deepseek.ino
