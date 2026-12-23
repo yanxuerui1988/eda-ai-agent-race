@@ -37,6 +37,7 @@ from typing import Any, Dict, List, Optional
 
 # Windows x64 默认安装路径（官方文档给出）；可被环境变量 / PATH 覆盖。
 _DEFAULT_CLI_CANDIDATES = [
+    r"D:\Program Files\lceda-pro\lceda-pro.exe",
     r"F:\promile\lceda-pro\lceda-pro.exe",
     r"C:\Program Files\lceda-pro\lceda-pro.exe",
     r"C:\Program Files (x86)\lceda-pro\lceda-pro.exe",

@@ -48,7 +48,7 @@ pip install -r requirements.txt
 
 # 2. 安装嘉立创 EDA 专业版（CLI 内置其中，V4.1.70+）
 #    下载：https://lceda.cn/page/download
-#    本机 CLI 路径：F:\promile\lceda-pro\lceda-pro.exe
+#    本机 CLI 路径示例：D:\Program Files\lceda-pro\lceda-pro.exe（家里机 F:\promile\lceda-pro）
 #    若不在 PATH，可设环境变量 LCEDA_PRO_CLI 指向该 exe；浏览器在线版不支持 CLI。
 
 # 3.（可选，硬件在环验证需要）安装芯片 SDK
@@ -59,7 +59,10 @@ pip install -r requirements.txt
 export DEEPSEEK_API_KEY=sk-xxxx        # 推荐
 export MINIMAX_API_KEY=xxxx            # 可选，兼容性加分
 export ANTHROPIC_API_KEY=sk-xxxx       # 可选
-export DASHSCOPE_API_KEY=sk-xxxx       # 可选，通义千问
+export DASHSCOPE_API_KEY=sk-xxxx       # 通义千问（业务空间 sk-ws- 密钥）
+# 通义业务空间专属域名/模型名（可选覆盖）：
+# export DASHSCOPE_BASE_URL=https://<ws-id>.cn-beijing.maas.aliyuncs.com/compatible-mode/v1
+# export DASHSCOPE_MODEL=qwen-plus
 ```
 
 ## 运行
@@ -132,9 +135,9 @@ python tests/test_case1_esp32s3_gpio.py
 | DeepSeek | deepseek-v4-pro | ✅ 已实测（Case1 ESP32-S3 网表 fixture，静态校验通过；可用 `DEEPSEEK_MODEL` 切换 deepseek-flash） | `--model deepseek` |
 | MiniMax | MiniMax-Text-01 | 待测 | `--model minimax` |
 | Anthropic | Claude | 待测 | `--model claude` |
-| 阿里 | 通义千问 | 待测 | `--model qwen` |
+| 阿里 | 通义千问（`qwen-plus`，`DASHSCOPE_MODEL` 可覆盖） | 🟡 适配已接；真实调用 403 `Unpurchased`，控制台报账号欠费 `INSUFFICIENT_AVAILABLE_QUOTA`，待充值/开通额度后复测 | `--model qwen` |
 
-> 实测记录见 `docs/模型实测记录.md`。模型名可经环境变量覆盖：`DEEPSEEK_MODEL`。
+> 实测记录见 `docs/模型实测记录.md`。模型名可经环境变量覆盖：`DEEPSEEK_MODEL` / `DASHSCOPE_MODEL`；通义端点可经 `DASHSCOPE_BASE_URL` 覆盖。
 
 ## 演示视频
 

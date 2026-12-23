@@ -102,15 +102,20 @@ class ClaudeProvider(LLMProvider):
 
 class QwenProvider(LLMProvider):
     name = "qwen"
-    model = "qwen-plus"
+    # 模型可用 DASHSCOPE_MODEL 覆盖；业务空间专属域名可用 DASHSCOPE_BASE_URL 覆盖。
+    model = os.getenv("DASHSCOPE_MODEL", "qwen-plus")
 
     def generate(self, prompt: str, chip: str) -> str:
         api_key = os.getenv("DASHSCOPE_API_KEY")
         if _use_mock() or not api_key:
             return _mock_generate(prompt, chip, self.name)
+        base = os.getenv(
+            "DASHSCOPE_BASE_URL",
+            "https://dashscope.aliyuncs.com/compatible-mode/v1",
+        )
+        url = base.rstrip("/") + "/chat/completions"
         return _call_openai_compatible(
-            "https://dashscope.aliyuncs.com/compatible-mode/v1/chat/completions",
-            api_key, self.model, prompt, chip, self,
+            url, api_key, self.model, prompt, chip, self,
         )
 
 
