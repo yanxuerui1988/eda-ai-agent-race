@@ -51,9 +51,10 @@ pip install -r requirements.txt
 #    本机 CLI 路径示例：D:\Program Files\lceda-pro\lceda-pro.exe（家里机 F:\promile\lceda-pro）
 #    若不在 PATH，可设环境变量 LCEDA_PRO_CLI 指向该 exe；浏览器在线版不支持 CLI。
 
-# 3.（可选，硬件在环验证需要）安装芯片 SDK
-#    ESP32-S3 / ESP32：ESP-IDF  https://docs.espressif.com/projects/esp-idf/
-#    ESP8266 / ESP-01：Arduino IDE + ESP8266 开发板包
+# 3.（可选，硬件在环验证需要）arduino-cli + ESP32 板包
+#    安装 arduino-cli 1.6.1；在板包索引添加 Espressif 源，安装 esp32:esp32 板包
+#    编译/烧录 CLI 路径可用 ARDUINO_CLI 环境变量覆盖；ESP8266 / ESP-01 另装 esp8266 板包
+#    本机实测：ESP32-S3（CH340K 串口）编译 20% flash、烧录 hash 校验通过、串口回读 PINPilot_OK
 
 # 4. 配置大模型 API Key（支持多家，至少一家）
 export DEEPSEEK_API_KEY=sk-xxxx        # 推荐
@@ -135,7 +136,7 @@ python tests/test_case1_esp32s3_gpio.py
 | DeepSeek | deepseek-v4-pro | ✅ 已实测（Case1 ESP32-S3 网表 fixture，静态校验通过；家里机、办公机两次真实复测，办公机用量 292/3481/3773；可用 `DEEPSEEK_MODEL` 切换 deepseek-flash） | `--model deepseek` |
 | MiniMax | MiniMax-Text-01 | 待测 | `--model minimax` |
 | Anthropic | Claude | 待测 | `--model claude` |
-| 阿里 | 通义千问（`qwen-plus` / `qwen-flash`，`DASHSCOPE_MODEL` 可覆盖） | ✅ 已实测（Case1 充值后 `qwen-flash` 复测通过，静态校验 ok=True，用量 418 tokens；`qwen-plus` 连通正常）。新收到 `sk-e8a1…3d34` 经两端点核验为 DeepSeek 官方 Key（非通义），不写入 `DASHSCOPE_API_KEY` | `--model qwen` |
+| 阿里 | 通义千问（`qwen-plus` / `qwen-flash`，`DASHSCOPE_MODEL` 可覆盖） | ✅ 已实测三案例 `qwen-flash`：Case1 418、Case2 765、Case3 828 tokens，静态校验均通过；Case1 已板端闭环。`qwen-plus` 连通正常。`sk-e8a1…3d34` 经核验为 DeepSeek 官方 Key（非通义），不写入 `DASHSCOPE_API_KEY` | `--model qwen` |
 
 > 实测记录见 `docs/模型实测记录.md`。模型名可经环境变量覆盖：`DEEPSEEK_MODEL` / `DASHSCOPE_MODEL`；通义端点可经 `DASHSCOPE_BASE_URL` 覆盖。
 
@@ -169,7 +170,9 @@ esp32-pinpilot/
 │   ├── test_case3_esp01_at.py
 │   ├── test_protel2_parser.py
 │   └── fixtures/             网表样例（含真实工程导出网表）
-└── docs/                     立项书等文档
+├── generated_case1_deepseek.ino / generated_case1_qwen.ino
+├── generated_case2_qwen.ino / generated_case3_qwen.ino   真实 API 生成产物留档
+└── docs/                     立项书、环境就绪清单、模型实测记录
 ```
 
 ## 参赛信息
