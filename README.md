@@ -135,7 +135,7 @@ python tests/test_case1_esp32s3_gpio.py
 | DeepSeek | deepseek-v4-pro | ✅ 已实测（Case1 ESP32-S3 网表 fixture，静态校验通过；家里机、办公机两次真实复测，办公机用量 292/3481/3773；可用 `DEEPSEEK_MODEL` 切换 deepseek-flash） | `--model deepseek` |
 | MiniMax | MiniMax-Text-01 | 待测 | `--model minimax` |
 | Anthropic | Claude | 待测 | `--model claude` |
-| 阿里 | 通义千问（`qwen-plus`，`DASHSCOPE_MODEL` 可覆盖） | 🟡 适配已接；真实调用 403 `Unpurchased`，控制台报账号欠费 `INSUFFICIENT_AVAILABLE_QUOTA`，待充值/开通额度后复测。新收到 `sk-e8a1…3d34` 经两端点核验为 DeepSeek 官方 Key（非通义），不写入 `DASHSCOPE_API_KEY` | `--model qwen` |
+| 阿里 | 通义千问（`qwen-plus` / `qwen-flash`，`DASHSCOPE_MODEL` 可覆盖） | ✅ 已实测（Case1 充值后 `qwen-flash` 复测通过，静态校验 ok=True，用量 418 tokens；`qwen-plus` 连通正常）。新收到 `sk-e8a1…3d34` 经两端点核验为 DeepSeek 官方 Key（非通义），不写入 `DASHSCOPE_API_KEY` | `--model qwen` |
 
 > 实测记录见 `docs/模型实测记录.md`。模型名可经环境变量覆盖：`DEEPSEEK_MODEL` / `DASHSCOPE_MODEL`；通义端点可经 `DASHSCOPE_BASE_URL` 覆盖。
 
