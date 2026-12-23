@@ -16,7 +16,9 @@ from __future__ import annotations
 
 import os
 import re
+import shutil
 import subprocess
+import tempfile
 import time
 from dataclasses import dataclass, field
 from typing import Any, Dict, List, Optional
@@ -80,20 +82,30 @@ class Verifier:
             return VerifyResult(False, "compile", [f"未知芯片编译目标: {chip}"])
 
         cli = os.getenv("ARDUINO_CLI", "arduino-cli")
+        # arduino-cli 要求 sketch 主文件名与 sketch 目录同名；把代码复制到独立
+        # 临时 sketch 目录，主文件与目录同名，避免在源码/临时目录里找不到主文件。
+        sketch_dir = tempfile.mkdtemp(prefix="pinpilot_sketch_")
+        main_ino = os.path.join(sketch_dir, os.path.basename(sketch_dir) + ".ino")
         try:
-            result = subprocess.run(
-                [cli, "compile", "--fqbn", fqbn, os.path.dirname(code_path)],
-                capture_output=True,
-                text=True,
-                timeout=180,
-            )
-        except FileNotFoundError:
-            # 环境未装 arduino-cli：可选环节跳过，不计失败。
-            return VerifyResult(
-                True, "compile",
-                ["未安装 arduino-cli，跳过编译（离线/软件模式正常）"],
-                skipped=True,
-            )
+            with open(code_path, "r", encoding="utf-8") as src, \
+                    open(main_ino, "w", encoding="utf-8") as dst:
+                dst.write(src.read())
+            try:
+                result = subprocess.run(
+                    [cli, "compile", "--fqbn", fqbn, sketch_dir],
+                    capture_output=True,
+                    text=True,
+                    timeout=180,
+                )
+            except FileNotFoundError:
+                # 环境未装 arduino-cli：可选环节跳过，不计失败。
+                return VerifyResult(
+                    True, "compile",
+                    ["未安装 arduino-cli，跳过编译（离线/软件模式正常）"],
+                    skipped=True,
+                )
+        finally:
+            shutil.rmtree(sketch_dir, ignore_errors=True)
         if result.returncode != 0:
             return VerifyResult(False, "compile", [result.stderr[-1000:]], result.stdout)
         return VerifyResult(True, "compile", log=result.stdout[-1000:])
