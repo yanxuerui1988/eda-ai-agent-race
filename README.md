@@ -148,6 +148,10 @@ python tests/test_case1_esp32s3_gpio.py
 
 见 `目标验收表.md` —— 逐条对照立项目标的完成情况与核验依据。
 
+## 真机实测记录
+
+见 `docs/真机实测记录.md` —— 三颗真实芯片的逐项实测数据：ESP8266（ESP-01，1MB）、ESP32-D0WD-V3（4MB）、ESP-12F（ESP8266EX，4MB，裸模组飞线）。含接线表、`boot mode` 判据、esptool 报错三阶段判读，以及 4 个只有真机才能暴露的工具链坑。
+
 ## 目录结构
 
 ```
