@@ -71,12 +71,35 @@ class Verifier:
     # ------------------------------------------------------------------ 编译/烧录
 
     @staticmethod
+    def _tool_env() -> Dict[str, str]:
+        """构造子进程环境：Windows 上补回系统目录。
+
+        arduino-cli 编译时会起 cmd.exe 子进程，若 PATH 缺 C:\\Windows\\System32，
+        会报 ``exec: "cmd": executable file not found in %PATH%`` 并在 3 秒内退出，
+        完全看不出是环境问题（ESP32 DevKit 真机实测踩到）。
+        """
+        env = os.environ.copy()
+        if os.name == "nt":
+            need = [r"C:\Windows\System32", r"C:\Windows", r"C:\Windows\System32\Wbem"]
+            path = env.get("PATH", "")
+            lower = path.lower()
+            missing = [p for p in need if p.lower() not in lower]
+            if missing:
+                env["PATH"] = ";".join(missing) + ";" + path
+        return env
+
+    @staticmethod
     def _fqbn(chip: str) -> Optional[str]:
+        # esp8266 用 nodemcuv2：ESP-12F 真机实测为 ESP8266EX、esptool 报 4MB，
+        # 对应 NodeMCU 1.0 (ESP-12E) 板型。注意启动日志里的 "8Mbit(512KB+512KB)"
+        # 是旧固件自己的 OTA 分区声明，不是真实容量，不能据此选板型。
+        # ESP8266 core 3.x 已移除 esp01 / esp01_1m 板型，统一并入 generic；
+        # ESP-01 实测 1MB，故用 eesz=1M。
         return {
             "esp32s3": "esp32:esp32:esp32s3",
             "esp32": "esp32:esp32:esp32",
-            "esp8266": "esp8266:esp8266:nodemcu",
-            "esp01": "esp8266:esp8266:esp01_1m",
+            "esp8266": "esp8266:esp8266:nodemcuv2",
+            "esp01": "esp8266:esp8266:generic:eesz=1M",
         }.get(chip)
 
     def _stage_sketch(self, code_path: str) -> str:
@@ -107,6 +130,7 @@ class Verifier:
             try:
                 result = subprocess.run(
                     cmd, capture_output=True, text=True, timeout=180,
+                    env=self._tool_env(),
                 )
             except FileNotFoundError:
                 # 环境未装 arduino-cli：可选环节跳过，不计失败。
@@ -139,13 +163,16 @@ class Verifier:
         own_sketch = sketch_dir is None
         sketch_dir = sketch_dir or self._stage_sketch(code_path)
         try:
+            # arduino-cli 的 upload 不接受 --build-path（那是 compile 专用），
+            # 必须用 --input-dir 指向同一份构建产物，否则它会重新编译一遍。
             cmd = [cli, "upload", "-p", self.port, "--fqbn", fqbn]
             if build_path:
-                cmd += ["--build-path", build_path]
+                cmd += ["--input-dir", build_path]
             cmd.append(sketch_dir)
             try:
                 result = subprocess.run(
                     cmd, capture_output=True, text=True, timeout=180,
+                    env=self._tool_env(),
                 )
             except FileNotFoundError:
                 return VerifyResult(
@@ -175,6 +202,16 @@ class Verifier:
             return VerifyResult(False, "serial", ["未安装 pyserial，无法串口验证"])
         try:
             with serial.Serial(self.port, self.baud, timeout=1) as ser:
+                # 烧录后芯片需要一次硬复位才会运行新固件；
+                # 用 RTS 拉一次复位，等价于按一下 RST（ESP32 DevKit 的自动复位电路支持）。
+                try:
+                    ser.setDTR(False)
+                    ser.setRTS(True)
+                    time.sleep(0.1)
+                    ser.setRTS(False)
+                    time.sleep(0.05)
+                except Exception:  # noqa: BLE001
+                    pass
                 deadline = time.time() + timeout
                 buf = ""
                 while time.time() < deadline:

@@ -1,0 +1,27 @@
+C:\Users\Administrator\WorkBuddy\2026-12-22-18-45-12\esp32-pinpilot\build_esp12f\core\StackThunk.cpp.o: \
+ D:\mixly2.0\arduino-cli\Arduino15\packages\esp8266\hardware\esp8266\3.1.1\cores\esp8266\StackThunk.cpp \
+ D:\mixly2.0\arduino-cli\Arduino15\packages\esp8266\hardware\esp8266\3.1.1\cores\esp8266\CommonHFile.h \
+ C:\Users\Administrator\WorkBuddy\2026-12-22-18-45-12\esp32-pinpilot\build_esp12f\core\generated_esp12f.ino.globals.h \
+ D:\mixly2.0\arduino-cli\Arduino15\packages\esp8266\hardware\esp8266\3.1.1\cores\esp8266\pgmspace.h \
+ D:\mixly2.0\arduino-cli\Arduino15\packages\esp8266\hardware\esp8266\3.1.1/tools/sdk/include/ets_sys.h \
+ D:\mixly2.0\arduino-cli\Arduino15\packages\esp8266\hardware\esp8266\3.1.1/tools/sdk/include/c_types.h \
+ D:\mixly2.0\arduino-cli\Arduino15\packages\esp8266\hardware\esp8266\3.1.1/tools/sdk/include/eagle_soc.h \
+ D:\mixly2.0\arduino-cli\Arduino15\packages\esp8266\hardware\esp8266\3.1.1/tools/sdk/include/osapi.h \
+ D:\mixly2.0\arduino-cli\Arduino15\packages\esp8266\hardware\esp8266\3.1.1\cores\esp8266/user_config.h \
+ D:\mixly2.0\arduino-cli\Arduino15\packages\esp8266\hardware\esp8266\3.1.1\cores\esp8266\debug.h \
+ D:\mixly2.0\arduino-cli\Arduino15\packages\esp8266\hardware\esp8266\3.1.1\cores\esp8266\StackThunk.h \
+ D:\mixly2.0\arduino-cli\Arduino15\packages\esp8266\hardware\esp8266\3.1.1\cores\esp8266/umm_malloc/umm_malloc.h \
+ D:\mixly2.0\arduino-cli\Arduino15\packages\esp8266\hardware\esp8266\3.1.1\cores\esp8266/umm_malloc/umm_malloc_cfg.h \
+ D:\mixly2.0\arduino-cli\Arduino15\packages\esp8266\hardware\esp8266\3.1.1\cores\esp8266/umm_malloc/umm_malloc_cfgport.h \
+ D:\mixly2.0\arduino-cli\Arduino15\packages\esp8266\hardware\esp8266\3.1.1\cores\esp8266/pgmspace.h \
+ D:\mixly2.0\arduino-cli\Arduino15\packages\esp8266\hardware\esp8266\3.1.1\cores\esp8266/mmu_iram.h \
+ D:\mixly2.0\arduino-cli\Arduino15\packages\esp8266\hardware\esp8266\3.1.1/tools/sdk/include/c_types.h \
+ D:\mixly2.0\arduino-cli\Arduino15\packages\esp8266\hardware\esp8266\3.1.1\cores\esp8266/esp8266_undocumented.h \
+ D:\mixly2.0\arduino-cli\Arduino15\packages\esp8266\hardware\esp8266\3.1.1/tools/sdk/include/eagle_soc.h \
+ D:\mixly2.0\arduino-cli\Arduino15\packages\esp8266\hardware\esp8266\3.1.1/tools/sdk/include/spi_flash.h \
+ D:\mixly2.0\arduino-cli\Arduino15\packages\esp8266\hardware\esp8266\3.1.1/tools/sdk/include/spi_flash_geometry.h \
+ d:\mixly2.0\arduino-cli\arduino15\packages\esp8266\hardware\esp8266\3.1.1\cores\esp8266\debug.h \
+ d:\mixly2.0\arduino-cli\arduino15\packages\esp8266\hardware\esp8266\3.1.1\cores\esp8266\esp8266_undocumented.h \
+ D:\mixly2.0\arduino-cli\Arduino15\packages\esp8266\hardware\esp8266\3.1.1\cores\esp8266/core_esp8266_features.h \
+ D:\mixly2.0\arduino-cli\Arduino15\packages\esp8266\hardware\esp8266\3.1.1\cores\esp8266/heap_api_debug.h \
+ D:\mixly2.0\arduino-cli\Arduino15\packages\esp8266\hardware\esp8266\3.1.1\cores\esp8266/umm_malloc/umm_heap_select.h
