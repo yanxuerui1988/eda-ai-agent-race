@@ -68,34 +68,45 @@ class Verifier:
                 )
         return VerifyResult(ok=not errors, stage="static", errors=errors)
 
-    # ------------------------------------------------------------------ 编译
+    # ------------------------------------------------------------------ 编译/烧录
 
-    def compile(self, code_path: str, chip: str) -> VerifyResult:
-        """调用 arduino-cli 编译（需安装 Arduino CLI + 对应开发板包）。"""
-        fqbn = {
+    @staticmethod
+    def _fqbn(chip: str) -> Optional[str]:
+        return {
             "esp32s3": "esp32:esp32:esp32s3",
             "esp32": "esp32:esp32:esp32",
             "esp8266": "esp8266:esp8266:nodemcu",
             "esp01": "esp8266:esp8266:esp01_1m",
         }.get(chip)
+
+    def _stage_sketch(self, code_path: str) -> str:
+        """把代码落到独立临时 sketch 目录，主文件与目录同名（CLI 要求）。"""
+        sketch_dir = tempfile.mkdtemp(prefix="pinpilot_sketch_")
+        main_ino = os.path.join(sketch_dir, os.path.basename(sketch_dir) + ".ino")
+        with open(code_path, "r", encoding="utf-8") as src, \
+                open(main_ino, "w", encoding="utf-8") as dst:
+            dst.write(src.read())
+        return sketch_dir
+
+    def compile(self, code_path: str, chip: str,
+                sketch_dir: Optional[str] = None,
+                build_path: Optional[str] = None) -> VerifyResult:
+        """调用 arduino-cli 编译（需安装 Arduino CLI + 对应开发板包）。"""
+        fqbn = self._fqbn(chip)
         if not fqbn:
             return VerifyResult(False, "compile", [f"未知芯片编译目标: {chip}"])
 
         cli = os.getenv("ARDUINO_CLI", "arduino-cli")
-        # arduino-cli 要求 sketch 主文件名与 sketch 目录同名；把代码复制到独立
-        # 临时 sketch 目录，主文件与目录同名，避免在源码/临时目录里找不到主文件。
-        sketch_dir = tempfile.mkdtemp(prefix="pinpilot_sketch_")
-        main_ino = os.path.join(sketch_dir, os.path.basename(sketch_dir) + ".ino")
+        own_sketch = sketch_dir is None
+        sketch_dir = sketch_dir or self._stage_sketch(code_path)
         try:
-            with open(code_path, "r", encoding="utf-8") as src, \
-                    open(main_ino, "w", encoding="utf-8") as dst:
-                dst.write(src.read())
+            cmd = [cli, "compile", "--fqbn", fqbn]
+            if build_path:
+                cmd += ["--build-path", build_path]
+            cmd.append(sketch_dir)
             try:
                 result = subprocess.run(
-                    [cli, "compile", "--fqbn", fqbn, sketch_dir],
-                    capture_output=True,
-                    text=True,
-                    timeout=180,
+                    cmd, capture_output=True, text=True, timeout=180,
                 )
             except FileNotFoundError:
                 # 环境未装 arduino-cli：可选环节跳过，不计失败。
@@ -105,10 +116,49 @@ class Verifier:
                     skipped=True,
                 )
         finally:
-            shutil.rmtree(sketch_dir, ignore_errors=True)
+            if own_sketch:
+                shutil.rmtree(sketch_dir, ignore_errors=True)
         if result.returncode != 0:
             return VerifyResult(False, "compile", [result.stderr[-1000:]], result.stdout)
         return VerifyResult(True, "compile", log=result.stdout[-1000:])
+
+    def upload(self, code_path: str, chip: str,
+               sketch_dir: Optional[str] = None,
+               build_path: Optional[str] = None) -> VerifyResult:
+        """调用 arduino-cli 烧录到指定串口；未指定串口则跳过。"""
+        if not self.port:
+            return VerifyResult(
+                True, "upload", ["未指定 --port，跳过烧录（软件模式正常）"],
+                skipped=True,
+            )
+        fqbn = self._fqbn(chip)
+        if not fqbn:
+            return VerifyResult(False, "upload", [f"未知芯片烧录目标: {chip}"])
+
+        cli = os.getenv("ARDUINO_CLI", "arduino-cli")
+        own_sketch = sketch_dir is None
+        sketch_dir = sketch_dir or self._stage_sketch(code_path)
+        try:
+            cmd = [cli, "upload", "-p", self.port, "--fqbn", fqbn]
+            if build_path:
+                cmd += ["--build-path", build_path]
+            cmd.append(sketch_dir)
+            try:
+                result = subprocess.run(
+                    cmd, capture_output=True, text=True, timeout=180,
+                )
+            except FileNotFoundError:
+                return VerifyResult(
+                    True, "upload",
+                    ["未安装 arduino-cli，跳过烧录（离线/软件模式正常）"],
+                    skipped=True,
+                )
+        finally:
+            if own_sketch:
+                shutil.rmtree(sketch_dir, ignore_errors=True)
+        if result.returncode != 0:
+            return VerifyResult(False, "upload", [result.stderr[-1000:]], result.stdout)
+        return VerifyResult(True, "upload", log=result.stdout[-1000:])
 
     # ------------------------------------------------------------------ 串口
 
@@ -140,12 +190,26 @@ class Verifier:
     # ------------------------------------------------------------------ 汇总
 
     def verify(self, code: str, parsed: Dict[str, Any], code_path: str) -> Dict[str, Any]:
-        """完整验证链：静态 → 编译（可选）→ 串口（可选）。"""
-        stages = [
-            self.static_check(code, parsed),
-            self.compile(code_path, parsed["chip"]),
-            self.serial_verify(),
-        ]
+        """完整验证链：静态 → 编译 → 烧录（可选）→ 串口回读（可选）。"""
+        stages = [self.static_check(code, parsed)]
+        # 编译→烧录共用同一临时 sketch 目录与固定 build-path，保证 upload 能
+        # 找到 compile 产出的固件；环节全部结束后统一清理。
+        sketch_dir = self._stage_sketch(code_path)
+        build_path = tempfile.mkdtemp(prefix="pinpilot_build_")
+        try:
+            compile_result = self.compile(
+                code_path, parsed["chip"], sketch_dir, build_path)
+            stages.append(compile_result)
+            # 编译真实失败时不再继续烧录/串口；跳过或通过才进入下一环节。
+            if compile_result.ok or compile_result.skipped:
+                upload_result = self.upload(
+                    code_path, parsed["chip"], sketch_dir, build_path)
+                stages.append(upload_result)
+                if upload_result.ok or upload_result.skipped:
+                    stages.append(self.serial_verify())
+        finally:
+            shutil.rmtree(sketch_dir, ignore_errors=True)
+            shutil.rmtree(build_path, ignore_errors=True)
         # 仅收集非跳过环节的错误；跳过环节视为通过。
         active_errors = [e for s in stages for e in s.errors if not s.skipped]
         ok = all(s.ok or s.skipped for s in stages) and stages[0].ok

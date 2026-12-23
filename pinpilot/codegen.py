@@ -32,10 +32,16 @@ class CodeGenerator:
             f"用户需求: {goal}\n"
             f"以下是从嘉立创 EDA 工程网表解析出的引脚复用表（必须严格使用其中引脚）:\n"
             f"{lines}\n"
-            f"请生成完整可编译的 Arduino 框架固件代码：只使用 pinMode/digitalWrite/"
-            f"digitalRead/analogRead/Serial 等 Arduino API，不要混用 ESP-IDF 原生 "
-            f"gpio_set_level/gpio_set_direction 等函数；setup() 内初始化并打印 "
-            f"PINPilot_OK 标记，loop() 内实现需求逻辑。只输出代码，不要解释。"
+            f"请生成完整可编译的 Arduino 框架固件代码，遵守：\n"
+            f"1. 输出引脚用 pinMode(pin, OUTPUT) + digitalWrite；输入引脚用 "
+            f"pinMode(pin, INPUT_PULLUP) + digitalRead；不要混用 ESP-IDF 原生 "
+            f"gpio_set_level/gpio_set_direction 等函数。\n"
+            f"2. 只有当引脚功能确为 I2C/SPI 等通信总线时，才使用对应库并显式 "
+            f"#include <Wire.h>（或 SPI.h）；网表未给出外设器件或地址时，不要臆造"
+            f"总线初始化。\n"
+            f"3. 用到的每个标准库都必须在文件顶部显式 #include；代码自包含、可直接编译。\n"
+            f"4. setup() 内完成初始化并 Serial.println 打印 PINPilot_OK 标记，"
+            f"loop() 内实现需求逻辑。只输出代码，不要解释。"
         )
 
     def generate(self, parsed: Dict[str, Any], goal: str) -> str:
