@@ -32,7 +32,10 @@ class CodeGenerator:
             f"用户需求: {goal}\n"
             f"以下是从嘉立创 EDA 工程网表解析出的引脚复用表（必须严格使用其中引脚）:\n"
             f"{lines}\n"
-            f"请生成完整可编译的 Arduino/ESP-IDF 固件代码。"
+            f"请生成完整可编译的 Arduino 框架固件代码：只使用 pinMode/digitalWrite/"
+            f"digitalRead/analogRead/Serial 等 Arduino API，不要混用 ESP-IDF 原生 "
+            f"gpio_set_level/gpio_set_direction 等函数；setup() 内初始化并打印 "
+            f"PINPilot_OK 标记，loop() 内实现需求逻辑。只输出代码，不要解释。"
         )
 
     def generate(self, parsed: Dict[str, Any], goal: str) -> str:
@@ -60,8 +63,12 @@ class CodeGenerator:
     @staticmethod
     def _extract_code(raw: str) -> str:
         """从模型回复中提取代码块；无代码块时返回原文。"""
-        match = re.search(r"```(?:c|cpp|arduino)?\s*(.*?)```", raw, re.DOTALL)
+        match = re.search(r"```(?:[a-zA-Z0-9_+-]+)?\s*(.*?)```", raw, re.DOTALL)
         body = match.group(1) if match else raw
+        # 兜底：逐行剔除残留的代码围栏标记行（``` 开头）
+        body = "\n".join(
+            ln for ln in body.splitlines() if not ln.strip().startswith("```")
+        )
         body = CodeGenerator._strip_leading_noise(body)
         return body.strip() + "\n"
 
