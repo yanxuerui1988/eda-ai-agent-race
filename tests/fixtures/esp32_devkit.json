@@ -1,0 +1,19 @@
+{
+  "meta": {
+    "source": "ESP32 DevKit 实物板（ESP32-D0WD-V3，4MB Flash）",
+    "chip": "ESP32",
+    "note": "对应真机实测用的 DevKit：板载 LED 在 GPIO2，BOOT 按键在 GPIO4，I2C 走 GPIO21/22"
+  },
+  "components": [
+    {"ref": "U1", "value": "ESP32-D0WD-V3", "model": "ESP32"},
+    {"ref": "D1", "value": "LED", "model": "LED"},
+    {"ref": "SW1", "value": "KEY", "model": "SW-PUSH"},
+    {"ref": "J1", "value": "I2C", "model": "CONN-4P"}
+  ],
+  "nets": [
+    {"name": "NET_LED", "pins": [{"component": "U1", "pin": "GPIO2"}, {"component": "D1", "pin": "1"}]},
+    {"name": "NET_KEY", "pins": [{"component": "U1", "pin": "GPIO4"}, {"component": "SW1", "pin": "1"}]},
+    {"name": "NET_SCL", "pins": [{"component": "U1", "pin": "GPIO22"}, {"component": "J1", "pin": "2"}]},
+    {"name": "NET_SDA", "pins": [{"component": "U1", "pin": "GPIO21"}, {"component": "J1", "pin": "3"}]}
+  ]
+}
