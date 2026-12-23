@@ -40,13 +40,30 @@ class CodeGenerator:
         raw = self.provider.generate(prompt, parsed["chip"])
         return self._extract_code(raw)
 
+    # 可作为 C/Arduino 固件起始的行首 token（用于截断模型偶发的前导噪声）
+    _LEADING_CODE_START = re.compile(
+        r"^\s*(#include|#define|#pragma|#if|#ifdef|#ifndef|#endif|"
+        r"//|/\*|void|int|char|bool|static|const|typedef|struct|enum|"
+        r"extern|uint8_t|uint16_t|uint32_t|size_t|float|double|"
+        r"unsigned|signed|long|short)\b",
+        re.MULTILINE,
+    )
+
+    @staticmethod
+    def _strip_leading_noise(body: str) -> str:
+        """定位首个代码起始行，截断之前的零散噪声字符（模型偶发前导标记）。"""
+        match = CodeGenerator._LEADING_CODE_START.search(body)
+        if match and match.start() > 0:
+            body = body[match.start():]
+        return body
+
     @staticmethod
     def _extract_code(raw: str) -> str:
         """从模型回复中提取代码块；无代码块时返回原文。"""
         match = re.search(r"```(?:c|cpp|arduino)?\s*(.*?)```", raw, re.DOTALL)
-        if match:
-            return match.group(1).strip() + "\n"
-        return raw.strip() + "\n"
+        body = match.group(1) if match else raw
+        body = CodeGenerator._strip_leading_noise(body)
+        return body.strip() + "\n"
 
     @staticmethod
     def save(code: str, path: str) -> None:
