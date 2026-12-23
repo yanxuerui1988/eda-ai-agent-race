@@ -20,8 +20,15 @@ class CodeGenerator:
     def __init__(self, model: str = "deepseek"):
         self.provider = llm.get_provider(model)
 
+    # 各芯片/功能对应的固定验证标记 TAG（与测试断言保持一致）
+    _OK_TAG = {
+        "esp32s3": "GPIO", "esp32": "GPIO",
+        "esp8266": "WIFI", "esp01": "AT",
+    }
+
     def build_prompt(self, parsed: Dict[str, Any], goal: str) -> str:
         chip = parsed["chip"]
+        tag = self._OK_TAG.get(chip, "PIN")
         lines = "\n".join(
             f"- 网络 {p['net']}: 芯片引脚 {p['chip_pin']} "
             f"({p['function']}, {p['direction']})"
@@ -36,12 +43,15 @@ class CodeGenerator:
             f"1. 输出引脚用 pinMode(pin, OUTPUT) + digitalWrite；输入引脚用 "
             f"pinMode(pin, INPUT_PULLUP) + digitalRead；不要混用 ESP-IDF 原生 "
             f"gpio_set_level/gpio_set_direction 等函数。\n"
-            f"2. 只有当引脚功能确为 I2C/SPI 等通信总线时，才使用对应库并显式 "
+            f"2. 引脚名为 TX/RX 的 UART 引脚走硬件串口 Serial，不要对其 pinMode，"
+            f"也不要把它们换算成 GPIO 编号。\n"
+            f"3. 只有当引脚功能确为 I2C/SPI 等通信总线时，才使用对应库并显式 "
             f"#include <Wire.h>（或 SPI.h）；网表未给出外设器件或地址时，不要臆造"
             f"总线初始化。\n"
-            f"3. 用到的每个标准库都必须在文件顶部显式 #include；代码自包含、可直接编译。\n"
-            f"4. setup() 内完成初始化并 Serial.println 打印 PINPilot_OK 标记，"
-            f"loop() 内实现需求逻辑。只输出代码，不要解释。"
+            f"4. 用到的每个标准库都必须在文件顶部显式 #include；代码自包含、可直接编译。\n"
+            f"5. setup() 内完成初始化并 Serial.println 打印固定标记 "
+            f"PINPilot_OK:{tag}（使用这个 TAG，不要改成别的）；loop() 内实现需求逻辑。"
+            f"只输出代码，不要解释。"
         )
 
     def generate(self, parsed: Dict[str, Any], goal: str) -> str:
