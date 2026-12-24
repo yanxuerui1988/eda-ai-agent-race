@@ -66,7 +66,7 @@
 <body>
 <header>
   <h1>PinPilot · <em>硬件在环体检报告</em></h1>
-  <div class="meta">芯片 esp32s3 · 代码 generated_yuzuki_esp32s3.ino · 生成 2026-12-24 10:35:03</div>
+  <div class="meta">芯片 esp32s3 · 代码 generated_yuzuki_esp32s3.ino · 生成 2026-12-24 11:12:01</div>
 </header>
 
 <div class="verdict pass">
@@ -95,10 +95,10 @@
         <span class="pill pass">通过</span>
       </div>
       <p class="hint">arduino-cli 真实编译，产出固件</p>
-      <div class="meta-row"><span>耗时</span><b>78.49s</b></div>
+      <div class="meta-row"><span>耗时</span><b>74.99s</b></div>
       
-      <details class="log"><summary>原始输出</summary><pre>Sketch uses 277317 bytes (21%) of program storage space. Maximum is 1310720 bytes.
-Global variables use 18872 bytes (5%) of dynamic memory, leaving 308808 bytes for local variables. Maximum is 327680 bytes.</pre></details>
+      <details class="log"><summary>原始输出</summary><pre>Sketch uses 264909 bytes (20%) of program storage space. Maximum is 1310720 bytes.
+Global variables use 18648 bytes (5%) of dynamic memory, leaving 309032 bytes for local variables. Maximum is 327680 bytes.</pre></details>
     </div>
     
     <div class="stage pass">
@@ -108,35 +108,35 @@ Global variables use 18872 bytes (5%) of dynamic memory, leaving 308808 bytes fo
         <span class="pill pass">通过</span>
       </div>
       <p class="hint">固件写入板子，回读 Hash 校验</p>
-      <div class="meta-row"><span>耗时</span><b>9.06s</b></div>
+      <div class="meta-row"><span>耗时</span><b>8.49s</b></div>
       
-      <details class="log"><summary>原始输出</summary><pre>0 compressed) at 0x00000000 in 0.3 seconds (effective 347.1 kbit/s)...
+      <details class="log"><summary>原始输出</summary><pre>0 compressed) at 0x00000000 in 0.3 seconds (effective 459.1 kbit/s)...
 Hash of data verified.
 Compressed 3072 bytes to 146...
 Writing at 0x00008000... (100 %)
-Wrote 3072 bytes (146 compressed) at 0x00008000 in 0.1 seconds (effective 466.3 kbit/s)...
+Wrote 3072 bytes (146 compressed) at 0x00008000 in 0.1 seconds (effective 447.4 kbit/s)...
 Hash of data verified.
 Compressed 8192 bytes to 47...
 Writing at 0x0000e000... (100 %)
-Wrote 8192 bytes (47 compressed) at 0x0000e000 in 0.1 seconds (effective 655.5 kbit/s)...
+Wrote 8192 bytes (47 compressed) at 0x0000e000 in 0.1 seconds (effective 644.6 kbit/s)...
 Hash of data verified.
-Compressed 277680 bytes to 157294...
+Compressed 265280 bytes to 148986...
 Writing at 0x00010000... (10 %)
-Writing at 0x0001c1fd... (20 %)
-Writing at 0x00024854... (30 %)
-Writing at 0x00029f68... (40 %)
-Writing at 0x0002f3fd... (50 %)
-Writing at 0x00034a9d... (60 %)
-Writing at 0x0003ba68... (70 %)
-Writing at 0x000452c0... (80 %)
-Writing at 0x0004ab5f... (90 %)
-Writing at 0x00050224... (100 %)
-Wrote 277680 bytes (157294 compressed) at 0x00010000 in 2.6 seconds (effective 868.5 kbit/s)...
+Writing at 0x0001c531... (20 %)
+Writing at 0x0002496b... (30 %)
+Writing at 0x00029e66... (40 %)
+Writing at 0x0002f2f0... (50 %)
+Writing at 0x0003486d... (60 %)
+Writing at 0x0003d20f... (70 %)
+Writing at 0x00045019... (80 %)
+Writing at 0x0004a59f... (90 %)
+Writing at 0x000501e8... (100 %)
+Wrote 265280 bytes (148986 compressed) at 0x00010000 in 2.1 seconds (effective 996.9 kbit/s)...
 Hash of data verified.
 
 Leaving...
 Hard resetting via RTS pin...
-New upload port: COM5 (serial)</pre></details>
+New upload port: COM3 (serial)</pre></details>
     </div>
     
     <div class="stage pass">
@@ -146,18 +146,19 @@ New upload port: COM5 (serial)</pre></details>
         <span class="pill pass">通过</span>
       </div>
       <p class="hint">串口回读 PINPilot_OK，判定功能真的跑起来了</p>
-      <div class="meta-row"><span>耗时</span><b>0.26s</b></div>
+      <div class="meta-row"><span>耗时</span><b>0.59s</b></div>
       
       <details class="log"><summary>原始输出</summary><pre>ESP-ROM:esp32s3-20210327
 Build:Mar 27 2021
-rst:0x1 (POWERON),boot:0x8 (SPI_FAST_FLASH_BOOT)
+rst:0x15 (USB_UART_CHIP_RESET),boot:0x8 (SPI_FAST_FLASH_BOOT)
+Saved PC:0x42021d8a
 SPIWP:0xee
 mode:DIO, clock div:1
 load:0x3fce3808,len:0x4bc
 load:0x403c9700,len:0xbd8
 load:0x403cc700,len:0x2a0c
 entry 0x403c98d0
-PINPilot_OK:GPIO</pre></details>
+PINPilot_OK:GPIO38</pre></details>
     </div>
     
 </section>
@@ -166,7 +167,7 @@ PINPilot_OK:GPIO</pre></details>
   <div class="panel"><h3>阻断项</h3><p class="ok-line">无。静态校验与已执行的硬件环节均未报错。</p></div>
   <div class="panel">
     <h3>本次执行信息</h3>
-    <table><tr><th>芯片</th><td>esp32s3</td></tr><tr><th>网表来源</th><td>tests\fixtures\yuzuki_esp32s3.net</td></tr><tr><th>代码文件</th><td>generated_yuzuki_esp32s3.ino</td></tr><tr><th>占用引脚</th><td>GPIO0, GPIO1, GPIO2, GPIO3, GPIO4, GPIO5, GPIO6, GPIO7, GPIO8, GPIO9, GPIO10, GPIO11, GPIO12, GPIO13, GPIO14, GPIO15, GPIO16, GPIO17, GPIO18, GPIO21, GPIO35, GPIO36, GPIO37, GPIO38, GPIO39, GPIO40, GPIO41, GPIO42, GPIO45, GPIO46, GPIO47, GPIO48</td></tr><tr><th>arduino-cli</th><td>C:\Program Files\arduino-cli\arduino-cli.exe</td></tr><tr><th>串口</th><td>COM5</td></tr><tr><th>生成时间</th><td>2026-12-24 10:35:03</td></tr></table>
+    <table><tr><th>芯片</th><td>esp32s3</td></tr><tr><th>网表来源</th><td>tests\fixtures\yuzuki_esp32s3.net</td></tr><tr><th>代码文件</th><td>generated_yuzuki_esp32s3.ino</td></tr><tr><th>占用引脚</th><td>GPIO0, GPIO1, GPIO2, GPIO3, GPIO4, GPIO5, GPIO6, GPIO7, GPIO8, GPIO9, GPIO10, GPIO11, GPIO12, GPIO13, GPIO14, GPIO15, GPIO16, GPIO17, GPIO18, GPIO21, GPIO35, GPIO36, GPIO37, GPIO38, GPIO39, GPIO40, GPIO41, GPIO42, GPIO45, GPIO46, GPIO47, GPIO48</td></tr><tr><th>arduino-cli</th><td>C:\Program Files\arduino-cli\arduino-cli.exe</td></tr><tr><th>串口</th><td>COM3</td></tr><tr><th>生成时间</th><td>2026-12-24 11:12:01</td></tr></table>
   </div>
 </div>
 
