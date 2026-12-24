@@ -44,14 +44,11 @@ def make_still(img, dur, out):
 
 
 def make_light(dur, out):
-    # 手机竖屏素材：放大模糊做背景，原片等比居中，避免大片黑边
-    vf = ("split[a][b];"
-          "[a]scale=1920:1080:force_original_aspect_ratio=increase,"
-          "crop=1920:1080,gblur=sigma=30,eq=brightness=-0.12[bg];"
-          "[b]scale=-2:1080[fg];"
-          "[bg][fg]overlay=(W-w)/2:(H-h)/2,fps=25,format=yuv420p")
+    # 手机竖屏素材：转 90° 后 720x1280 -> 1280x720，本身就是 16:9，直接满屏无黑边
+    vf = ('transpose=1,scale=1920:1080:flags=lanczos,'
+          'fps=25,format=yuv420p')
     run([FF, '-y', '-i', LIGHT_SRC, '-t', f'{dur:.2f}',
-         '-filter_complex', vf, '-an',
+         '-vf', vf, '-an',
          '-c:v', 'libx264', '-preset', 'medium', '-crf', '20', out])
 
 
