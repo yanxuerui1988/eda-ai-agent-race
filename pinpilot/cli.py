@@ -11,6 +11,7 @@ from __future__ import annotations
 import argparse
 import json
 import os
+import re
 import sys
 import tempfile
 
@@ -204,7 +205,14 @@ def cmd_run(args) -> int:
 
     goal = args.goal or "根据引脚复用表生成外设驱动，并打印 PINPilot_OK 验证标记"
     gen = CodeGenerator(args.model)
-    verifier = Verifier(port=args.port, expect_tag=args.goal or "GPIO")
+    # 期望标记必须从 goal 里“提取”（形如 PINPilot_OK:GPIO），不能把整句自然语言
+    # goal 直接当标记：标记是串口回读的判定锚点，把一句话当标记会让判据永远不满足，
+    # 把“固件真的跑起来了”误判成“标记被改写”。
+    _tag_match = re.search(r"PINPilot_OK[:\s]+([A-Za-z0-9_]+)", goal)
+    expect_tag = (_tag_match.group(1) if _tag_match
+                  else CodeGenerator._OK_TAG.get(parsed["chip"], "GPIO"))
+    verifier = Verifier(port=args.port, expect_tag=expect_tag)
+    print(f"[PinPilot] 期望串口标记：PINPilot_OK:{expect_tag}")
 
     # 生成 → 验证 →（失败）错误回灌改版，最多 args.retries 次
     for attempt in range(1, args.retries + 1):
