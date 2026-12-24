@@ -142,6 +142,10 @@ class Verifier:
             dst.write(src.read())
         return sketch_dir
 
+    # 首次全量编译在机械盘 + 杀毒实时扫描环境下可能远超 3 分钟（实测冷编译
+    # 曾达 180s 以上）。超时不应让整条 run 崩溃，而是按 FAIL 进入错误回灌。
+    compile_timeout = int(os.getenv("PINPILOT_COMPILE_TIMEOUT", "600"))
+
     def compile(self, code_path: str, chip: str,
                 sketch_dir: Optional[str] = None,
                 build_path: Optional[str] = None) -> VerifyResult:
@@ -160,7 +164,7 @@ class Verifier:
             cmd.append(sketch_dir)
             try:
                 result = subprocess.run(
-                    cmd, capture_output=True, text=True, timeout=180,
+                    cmd, capture_output=True, text=True, timeout=self.compile_timeout,
                     env=self._tool_env(),
                 )
             except FileNotFoundError:
@@ -169,6 +173,15 @@ class Verifier:
                     True, "compile",
                     ["未安装 arduino-cli，跳过编译（离线/软件模式正常）"],
                     skipped=True,
+                )
+            except subprocess.TimeoutExpired:
+                # 真实出现过的异常：冷编译（新 build-path 全量重建）超过时限。
+                # 以前这里直接抛 TimeoutExpired 打断整个 run，现在降级为 FAIL，
+                # 让结构化错误回灌接管，下一轮可继续改版重验。
+                return VerifyResult(
+                    False, "compile",
+                    [f"编译超时（>{self.compile_timeout}s）：首次全量编译过慢或工具链阻塞，"
+                     f"可设 PINPILOT_COMPILE_TIMEOUT 放宽后重试"],
                 )
         finally:
             if own_sketch:

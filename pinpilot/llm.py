@@ -69,6 +69,30 @@ def _use_mock() -> bool:
     return os.getenv("PINPILOT_MOCK", "0") == "1"
 
 
+class OpenAICompatibleProvider(LLMProvider):
+    """通用 OpenAI 兼容适配器：新增一家厂商只需声明 base_url / key_env / model。
+
+    兼容性加分的关键：同一组测试样例横向跑多家时，生成侧约束
+    （CHIP_CONSTRAINTS + SYSTEM_PROMPT + temperature）完全一致，
+    只有厂商与模型名不同，结果才具备可比性。
+    """
+
+    base_url = ""
+    base_env = ""
+    key_env = ""
+    model = ""
+    model_env = ""
+
+    def generate(self, prompt: str, chip: str) -> str:
+        api_key = os.getenv(self.key_env) if self.key_env else None
+        if _use_mock() or not api_key:
+            return _mock_generate(prompt, chip, self.name)
+        base = os.getenv(self.base_env, self.base_url) if self.base_env else self.base_url
+        model = os.getenv(self.model_env, self.model) if self.model_env else self.model
+        url = base.rstrip("/") + "/chat/completions"
+        return _call_openai_compatible(url, api_key, model, prompt, chip, self)
+
+
 class DeepSeekProvider(LLMProvider):
     name = "deepseek"
     # 当前可用模型：deepseek-v4-pro（推理）/ deepseek-flash；可用 DEEPSEEK_MODEL 覆盖。
@@ -127,11 +151,47 @@ class QwenProvider(LLMProvider):
         )
 
 
+class MoonshotProvider(OpenAICompatibleProvider):
+    """月之暗面 Kimi（OpenAI 兼容）。Key 环境变量：MOONSHOT_API_KEY。"""
+
+    name = "moonshot"
+    base_url = "https://api.moonshot.cn/v1"
+    base_env = "MOONSHOT_BASE_URL"
+    key_env = "MOONSHOT_API_KEY"
+    model = "moonshot-v1-8k"
+    model_env = "MOONSHOT_MODEL"
+
+
+class ZhipuProvider(OpenAICompatibleProvider):
+    """智谱 GLM（OpenAI 兼容）。glm-4-flash 有免费额度。Key：ZHIPU_API_KEY。"""
+
+    name = "zhipu"
+    base_url = "https://open.bigmodel.cn/api/paas/v4"
+    base_env = "ZHIPU_BASE_URL"
+    key_env = "ZHIPU_API_KEY"
+    model = "glm-4-flash"
+    model_env = "ZHIPU_MODEL"
+
+
+class SiliconFlowProvider(OpenAICompatibleProvider):
+    """硅基流动（OpenAI 兼容，聚合开源模型）。Key：SILICONFLOW_API_KEY。"""
+
+    name = "siliconflow"
+    base_url = "https://api.siliconflow.cn/v1"
+    base_env = "SILICONFLOW_BASE_URL"
+    key_env = "SILICONFLOW_API_KEY"
+    model = "Qwen/Qwen2.5-7B-Instruct"
+    model_env = "SILICONFLOW_MODEL"
+
+
 PROVIDERS = {
     "deepseek": DeepSeekProvider,
     "minimax": MiniMaxProvider,
     "claude": ClaudeProvider,
     "qwen": QwenProvider,
+    "moonshot": MoonshotProvider,
+    "zhipu": ZhipuProvider,
+    "siliconflow": SiliconFlowProvider,
 }
 
 

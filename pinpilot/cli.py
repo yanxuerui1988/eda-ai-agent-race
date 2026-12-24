@@ -287,7 +287,7 @@ def build_parser() -> argparse.ArgumentParser:
     sp_fix.add_argument("--project", help="嘉立创 EDA 工程（.eprj2/.eprj3），自动导出网表")
     sp_fix.add_argument("--chip", default=None, help="芯片型号，缺省自动识别")
     sp_fix.add_argument("--code", required=True, help="待修复的固件文件（会被原地改写为修复结果）")
-    sp_fix.add_argument("--model", default="deepseek", help="deepseek/qwen/minimax/claude")
+    sp_fix.add_argument("--model", default="deepseek", help="deepseek/qwen/zhipu/moonshot/siliconflow/minimax/claude")
     sp_fix.add_argument("--port", default=None, help="串口，如 COM5；不传则只验到编译")
     sp_fix.add_argument("--tag", default=None, help="期望的 PINPilot_OK 后缀，缺省按芯片")
     sp_fix.add_argument("--rounds", type=int, default=2, help="最多修复轮数，默认 2")
