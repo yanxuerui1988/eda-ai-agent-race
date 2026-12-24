@@ -97,19 +97,41 @@ class Verifier:
                 env["PATH"] = ";".join(missing) + ";" + path
         return env
 
-    @staticmethod
-    def _fqbn(chip: str) -> Optional[str]:
+    def _is_native_usb(self) -> bool:
+        """端口是否为 ESP32-S3 芯片自带的 USB（Espressif VID 303A）。
+
+        同一块板通常有两个 Type-C：一个走 CH343/CH340 转 UART，一个直通芯片
+        原生 USB。插法不同，正确固件也不同，必须按端口自动判断。
+        """
+        if not self.port:
+            return False
+        try:
+            from serial.tools import list_ports
+            for p in list_ports.comports():
+                if (p.device or "").upper() == self.port.upper():
+                    return (p.vid == 0x303A) or ("303A" in (p.hwid or "").upper())
+        except Exception:
+            pass
+        return False
+
+    def _fqbn(self, chip: str) -> Optional[str]:
         # esp8266 用 nodemcuv2：ESP-12F 真机实测为 ESP8266EX、esptool 报 4MB，
         # 对应 NodeMCU 1.0 (ESP-12E) 板型。注意启动日志里的 "8Mbit(512KB+512KB)"
         # 是旧固件自己的 OTA 分区声明，不是真实容量，不能据此选板型。
         # ESP8266 core 3.x 已移除 esp01 / esp01_1m 板型，统一并入 generic；
         # ESP-01 实测 1MB，故用 eesz=1M。
-        return {
+        fqbn = {
             "esp32s3": "esp32:esp32:esp32s3",
             "esp32": "esp32:esp32:esp32",
             "esp8266": "esp8266:esp8266:nodemcuv2",
             "esp01": "esp8266:esp8266:generic:eesz=1M",
         }.get(chip)
+        # ESP32-S3 走芯片原生 USB 时，Serial 必须重定向到 USB CDC，否则串口回读
+        # 一个字节都收不到；走 CH343/CH340 的 UART 口时不能加，否则 Serial 跑到
+        # USB 上、UART 口反而没了输出。两者固件二进制不同，只能按端口自动判。
+        if fqbn and chip == "esp32s3" and self._is_native_usb():
+            fqbn += ":CDCOnBoot=cdc"
+        return fqbn
 
     def _stage_sketch(self, code_path: str) -> str:
         """把代码落到独立临时 sketch 目录，主文件与目录同名（CLI 要求）。"""
