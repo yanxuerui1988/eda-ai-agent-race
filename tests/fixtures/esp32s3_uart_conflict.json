@@ -1,0 +1,16 @@
+{
+  "meta": {
+    "source": "手工构造：把 LED 接到 ESP32-S3 的 U0TXD（GPIO43）上，模拟真实板子上最容易犯的串口占用错误",
+    "chip": "ESP32-S3",
+    "note": "用于验证 PinPilot 的手册审计能否在编译前拦住“占了串口脚”的工程"
+  },
+  "components": [
+    {"ref": "U1", "value": "ESP32-S3-WROOM-1", "model": "ESP32-S3"},
+    {"ref": "D1", "value": "LED", "model": "LED"},
+    {"ref": "R1", "value": "1K", "model": "RES"}
+  ],
+  "nets": [
+    {"name": "NET_LED", "pins": [{"component": "U1", "pin": "GPIO43"}, {"component": "R1", "pin": "1"}, {"component": "D1", "pin": "A"}]},
+    {"name": "NET_KEY", "pins": [{"component": "U1", "pin": "GPIO3"}]}
+  ]
+}

@@ -1,0 +1,42 @@
+{
+  "chip": "esp8266",
+  "name": "ESP8266",
+  "source": "ESP8266EX Datasheet (Espressif) + ESP8266 Technical Reference 第 4 章 引脚定义",
+  "gpio_range": [0, 16],
+  "absent_gpio": [6, 7, 8, 9, 10, 11],
+  "strapping": {
+    "0": "启动模式选择（拉低进下载模式，运行须为高）",
+    "2": "启动模式辅助（上电须为高，且不能承受大电流）",
+    "15": "上电须为低（内部下拉），拉高则进不了正常运行"
+  },
+  "reserved": {
+    "6": "SPI Flash（SD_CLK 等内部连接）",
+    "7": "SPI Flash（内部连接）",
+    "8": "SPI Flash（内部连接）",
+    "9": "SPI Flash（内部连接）",
+    "10": "SPI Flash（内部连接）",
+    "11": "SPI Flash（内部连接）"
+  },
+  "input_only": {},
+  "adc": {
+    "A0": "ADC 单通道（10 位，量程 0-1.0V，需外部分压）"
+  },
+  "adc_note": "ESP8266 只有 A0 一个 ADC 引脚，且量程仅 0-1.0V，测 3.3V 信号必须外部分压",
+  "touch": [],
+  "dac": {},
+  "fixed_function": {
+    "1": "U0TXD（占用后 USB-UART 无日志输出，串口回读会失败）",
+    "3": "U0RXD（占用后无法接收串口指令）"
+  },
+  "conditional_notes": {
+    "16": "可做 GPIO，但不支持中断/PWM，仅能 GPIO16 唤醒 Deep-sleep",
+    "4": "常用 SDA",
+    "5": "常用 SCL"
+  },
+  "aliases": {
+    "TX": "1", "TXD": "1", "U0TXD": "1", "UART_TX": "1",
+    "RX": "3", "RXD": "3", "U0RXD": "3", "UART_RX": "3"
+  },
+  "pwm_note": "GPIO0-15 支持软件 PWM，GPIO16 不支持",
+  "i2c_note": "I2C 为软件模拟，任意 GPIO 可用，只需外部上拉"
+}

@@ -1,0 +1,53 @@
+{
+  "chip": "esp32",
+  "name": "ESP32",
+  "source": "ESP32 Series Datasheet (Espressif) + ESP32 TRM 第 6 章 IO MUX / Strapping 章节",
+  "gpio_range": [0, 39],
+  "absent_gpio": [20, 21, 22, 23, 24, 28, 29, 30, 31],
+  "strapping": {
+    "0": "启动模式选择（拉低进下载模式）",
+    "2": "启动模式辅助（上电不能悬空/拉低）",
+    "5": "SDIO 时序（上电须为高）",
+    "12": "MTDI，决定 Flash 电压（上电须为低，拉高会开不了机）",
+    "15": "MTDO，ROM 日志输出（上电须为低才打印日志）"
+  },
+  "reserved": {
+    "6": "SPI Flash（SD0）",
+    "7": "SPI Flash（SD1）",
+    "8": "SPI Flash（SD2）",
+    "9": "SPI Flash（SD3）",
+    "10": "SPI Flash（CLK）",
+    "11": "SPI Flash（CMD）"
+  },
+  "input_only": {
+    "34": "仅输入，无内部上下拉",
+    "35": "仅输入，无内部上下拉",
+    "36": "仅输入，无内部上下拉",
+    "37": "仅输入，无内部上下拉",
+    "38": "仅输入，无内部上下拉",
+    "39": "仅输入，无内部上下拉"
+  },
+  "adc": {
+    "32": "ADC1_CH4", "33": "ADC1_CH5", "34": "ADC1_CH6", "35": "ADC1_CH7",
+    "36": "ADC1_CH0", "37": "ADC1_CH1", "38": "ADC1_CH2", "39": "ADC1_CH3",
+    "0": "ADC2_CH1", "2": "ADC2_CH2", "4": "ADC2_CH0", "12": "ADC2_CH5", "13": "ADC2_CH4",
+    "14": "ADC2_CH6", "15": "ADC2_CH3", "25": "ADC2_CH8", "26": "ADC2_CH9", "27": "ADC2_CH7"
+  },
+  "adc_note": "ADC2 与 Wi-Fi 共用，开 Wi-Fi 时 ADC2 不可用；要采样请优先用 ADC1（GPIO32-39，注意 34-39 仅输入）",
+  "touch": ["0", "2", "4", "12", "13", "14", "15", "27", "32", "33"],
+  "dac": {"25": "DAC_CH1", "26": "DAC_CH2"},
+  "fixed_function": {
+    "1": "U0TXD（占用后 USB-UART 无日志输出，串口回读会失败）",
+    "3": "U0RXD（占用后无法接收串口指令）"
+  },
+  "conditional_notes": {
+    "16": "外接 PSRAM 的模组上被占用",
+    "17": "外接 PSRAM 的模组上被占用"
+  },
+  "aliases": {
+    "TX": "1", "TXD": "1", "U0TXD": "1",
+    "RX": "3", "RXD": "3", "U0RXD": "3"
+  },
+  "pwm_note": "LEDC 可经 GPIO Matrix 输出到任意输出脚（34-39 不可）",
+  "i2c_note": "I2C 可经 GPIO Matrix 映射到任意可用 GPIO，只需外部上拉"
+}
