@@ -178,9 +178,23 @@ class EDABridge:
 
     @staticmethod
     def load_netlist(path: str) -> Dict[str, Any]:
-        """从已导出的网表 JSON 文件加载（dry-run / fixtures 复现模式）。"""
-        with open(path, "r", encoding="utf-8") as fh:
-            netlist = json.load(fh)
+        """从已导出的网表文件加载（dry-run / fixtures / 真实导出复现模式）。
+
+        支持两种落盘格式：
+
+        * PinPilot 标准 JSON（``{meta, components, nets}``，fixtures 用法）
+        * 立创EDA 标准版「文件 → 导出 → 导出网表 → Protel/Altium 格式」得到的
+          ``.net`` 文本；元件段为位置式、引脚只有脚号，由
+          :mod:`pinpilot.netlist_stdnet` 解析并按网络名反推 GPIO。
+        """
+        with open(path, "r", encoding="utf-8", errors="replace") as fh:
+            text = fh.read()
+        if text.lstrip().startswith("{"):
+            netlist = json.loads(text)
+        else:
+            from .netlist_stdnet import parse_stdnet
+
+            netlist = parse_stdnet(text, source=Path(path).name)
         EDABridge._validate(netlist)
         return netlist
 

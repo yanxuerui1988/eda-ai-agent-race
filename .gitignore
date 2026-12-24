@@ -40,3 +40,5 @@ build_*/
 generated_*/
 /generated_*.ino
 !/generated_*_deepseek.ino
+!/generated_yuzuki_esp32s3.ino
+.tmp_eda/
