@@ -43,3 +43,4 @@ generated_*/
 !/generated_yuzuki_esp32s3.ino
 .tmp_eda/
 .tmp_sk/
+.tmp_video/
