@@ -1,0 +1,197 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>PinPilot · 引脚映射 · esp32s3</title>
+<style>
+  :root{
+    --bg:#0b0f16; --panel:#121924; --line:#243040; --text:#c9d1d9;
+    --muted:#7d8590; --accent:#2dd4bf; --err:#f85149; --warn:#d29922;
+    --out:#58a6ff; --in:#d29922; --bi:#a371f7;
+  }
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--bg);color:var(--text);
+       font-family:"Segoe UI","PingFang SC","Microsoft YaHei",sans-serif}
+  header{padding:22px 32px 12px;border-bottom:1px solid var(--line);
+         display:flex;align-items:baseline;gap:18px;flex-wrap:wrap}
+  h1{margin:0;font-size:19px;letter-spacing:.5px}
+  h1 em{color:var(--accent);font-style:normal}
+  .meta{color:var(--muted);font-size:12px;font-family:ui-monospace,Consolas,monospace}
+  .stats{display:flex;gap:12px;padding:16px 32px;flex-wrap:wrap}
+  .stat{background:var(--panel);border:1px solid var(--line);border-radius:10px;
+        padding:10px 16px;min-width:120px}
+  .stat b{display:block;font-size:22px;line-height:1.2}
+  .stat span{color:var(--muted);font-size:12px}
+  .toolbar{display:flex;gap:8px;padding:0 32px 12px;flex-wrap:wrap}
+  .toolbar button{background:#16202c;color:var(--text);border:1px solid var(--line);
+        border-radius:999px;padding:7px 15px;font-size:13px;cursor:pointer}
+  .toolbar button.on{border-color:var(--accent);color:var(--accent)}
+  main{display:grid;grid-template-columns:1fr;gap:16px;padding:0 32px 28px}
+  .canvas{background:#0e131b;border:1px solid var(--line);border-radius:14px;padding:12px}
+  .canvas svg{display:block;width:100%;height:auto}
+  .lower{display:grid;grid-template-columns:minmax(0,1.25fr) minmax(0,1fr) minmax(0,.7fr);
+         gap:16px;align-items:start}
+  aside{display:flex;flex-direction:column;gap:12px}
+  .panel{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:16px}
+  .panel h3{margin:0 0 10px;font-size:13px;color:var(--muted);font-weight:600;
+        letter-spacing:.6px;text-transform:uppercase}
+  .risk{display:flex;gap:8px;align-items:flex-start;padding:9px 10px;border-radius:8px;
+        background:#0f1620;margin-bottom:8px;font-size:12.5px;line-height:1.55}
+  .risk:last-child{margin-bottom:0}
+  .risk .badge{flex:0 0 auto;font-size:11px;padding:1px 7px;border-radius:6px}
+  .risk.error .badge{background:rgba(248,81,73,.16);color:var(--err)}
+  .risk.warn .badge{background:rgba(210,153,34,.16);color:var(--warn)}
+  .risk.ok .badge{background:rgba(45,212,191,.14);color:var(--accent)}
+  .risk-pin{font-family:ui-monospace,Consolas,monospace;color:var(--text);flex:0 0 auto}
+  .detail dl{margin:0;display:grid;grid-template-columns:78px 1fr;gap:6px 10px;font-size:12.5px}
+  .detail dt{color:var(--muted)}
+  .detail dd{margin:0;font-family:ui-monospace,Consolas,monospace;word-break:break-all}
+  .legend{display:flex;gap:14px;flex-wrap:wrap;font-size:12px;color:var(--muted)}
+  .legend i{display:inline-block;width:9px;height:9px;border-radius:50%;margin-right:6px}
+  #pinmap .pinrow{cursor:pointer;transition:opacity .12s}
+  #pinmap .pinrow:hover .hit{fill:rgba(45,212,191,.08)}
+  #pinmap.dim .pinrow,#pinmap.dim .wire{opacity:.22}
+  #pinmap.dim .pinrow.active,#pinmap.dim .wire.active{opacity:1}
+  #pinmap .wire.active{stroke-width:3}
+  .empty{color:var(--muted);font-size:12.5px}
+</style>
+</head>
+<body>
+<header>
+  <h1>PinPilot · <em>引脚映射图</em></h1>
+  <div class="meta">芯片 esp32s3 · 来源 tests\fixtures\esp32s3_uart_conflict.json · 生成 2026-12-23 17:18:42</div>
+</header>
+
+<div class="stats">
+  <div class="stat"><b>2</b><span>网络</span></div>
+  <div class="stat"><b>2</b><span>占用引脚</span></div>
+  <div class="stat"><b>1</b><span>外设节点</span></div>
+  <div class="stat"><b style="color:#f85149">2</b><span>风险项（阻断 1 / 待确认 1）</span></div>
+</div>
+
+<div class="toolbar">
+  <button class="on" data-filter="all">全部</button>
+  <button data-filter="output">输出</button>
+  <button data-filter="input">输入</button>
+  <button data-filter="bidirectional">双向</button>
+  <button data-filter="risk">仅风险</button>
+</div>
+
+<main>
+  <section class="canvas"><svg id="pinmap" viewBox="0 0 1180 284" width="100%" height="284" style="width:100%;height:auto;display:block" preserveAspectRatio="xMidYMin meet" xmlns="http://www.w3.org/2000/svg">
+<rect x="72" y="84" width="428" height="144" rx="16" fill="#121924" stroke="#2b3646" stroke-width="1.5"/>
+<text x="94" y="62" fill="#7d8590" font-size="13" font-family="ui-monospace,Menlo,Consolas,monospace">MCU · ESP32S3</text>
+<rect x="704" y="94.0" width="404" height="96" rx="14" fill="#141d29" stroke="#2b3646" stroke-width="1.2"/>
+<text x="724" y="120.0" fill="#c9d1d9" font-size="15" font-weight="700" font-family="ui-monospace,Menlo,Consolas,monospace">U1</text>
+<text x="724" y="139.0" fill="#7d8590" font-size="11" font-family="ui-monospace,Menlo,Consolas,monospace">GPIO_INPUT · GPIO_OUTPUT</text>
+<circle cx="716" cy="153.0" r="3.6" fill="#f85149"/>
+<text x="728" y="157.0" fill="#f85149" font-size="11.5" font-family="ui-monospace,Menlo,Consolas,monospace">NET_KEY · GPIO3</text>
+<circle cx="716" cy="173.0" r="3.6" fill="#f85149"/>
+<text x="728" y="177.0" fill="#f85149" font-size="11.5" font-family="ui-monospace,Menlo,Consolas,monospace">NET_LED · GPIO43</text>
+<path class="wire" data-idx="0" d="M 500 128.0 C 630 128.0, 574 153.0, 704 153.0" fill="none" stroke="#f85149" stroke-width="2" stroke-dasharray="7 5" opacity="0.8"/>
+<path class="wire" data-idx="1" d="M 500 184.0 C 630 184.0, 574 173.0, 704 173.0" fill="none" stroke="#f85149" stroke-width="2" stroke-dasharray="7 5" opacity="0.8"/>
+<g class="pinrow" data-idx="0">
+<rect x="78" y="103.0" width="416" height="50" rx="9" fill="transparent" class="hit"/>
+<text x="96" y="133.0" fill="#f85149" font-size="16" font-weight="700" font-family="ui-monospace,Menlo,Consolas,monospace">GPIO3</text>
+<text x="470" y="132.0" fill="#8b949e" font-size="11.5" text-anchor="end" font-family="ui-monospace,Menlo,Consolas,monospace">GPIO_INPUT</text>
+<circle cx="500" cy="128.0" r="5.5" fill="#f85149"/>
+<circle cx="500" cy="128.0" r="11" fill="none" stroke="#f85149" stroke-width="1.4" opacity="0.55"/>
+</g>
+<g class="pinrow" data-idx="1">
+<rect x="78" y="159.0" width="416" height="50" rx="9" fill="transparent" class="hit"/>
+<text x="96" y="189.0" fill="#f85149" font-size="16" font-weight="700" font-family="ui-monospace,Menlo,Consolas,monospace">GPIO43</text>
+<text x="470" y="188.0" fill="#8b949e" font-size="11.5" text-anchor="end" font-family="ui-monospace,Menlo,Consolas,monospace">GPIO_OUTPUT</text>
+<circle cx="500" cy="184.0" r="5.5" fill="#f85149"/>
+<circle cx="500" cy="184.0" r="11" fill="none" stroke="#f85149" stroke-width="1.4" opacity="0.55"/>
+</g>
+</svg>
+<script id="pindata" type="application/json">[{"index": 0, "pin": "GPIO3", "net": "NET_KEY", "component": "U1", "function": "GPIO_INPUT", "direction": "input", "risk": "GPIO3 是 strapping 引脚（JTAG 信号源选择（上电电平影响调试口），NET_KEY），作输入时同样要确认上电电平，外接上拉/下拉会改变启动模式判定", "level": "warn"}, {"index": 1, "pin": "GPIO43", "net": "NET_LED", "component": "U1", "function": "GPIO_OUTPUT", "direction": "output", "risk": "GPIO43 是 U0TXD（占用后 USB-UART 无日志输出，串口回读会失败）（NET_LED），占用后串口回读拿不到 PINPilot_OK", "level": "error"}]</script></section>
+  <section class="lower">
+    <div class="panel">
+      <h3>校验结论</h3>
+      <div class="risk error"><span class="badge">阻断</span><span class="risk-pin">GPIO43</span><span class="risk-msg">GPIO43 是 U0TXD（占用后 USB-UART 无日志输出，串口回读会失败）（NET_LED），占用后串口回读拿不到 PINPilot_OK</span></div>
+<div class="risk warn"><span class="badge">确认</span><span class="risk-pin">GPIO3</span><span class="risk-msg">GPIO3 是 strapping 引脚（JTAG 信号源选择（上电电平影响调试口），NET_KEY），作输入时同样要确认上电电平，外接上拉/下拉会改变启动模式判定</span></div>
+    </div>
+    <div class="panel detail">
+      <h3>引脚详情</h3>
+      <div id="detail"><span class="empty">点击左侧任一引脚查看网表原始记录</span></div>
+    </div>
+    <div class="panel">
+      <h3>图例</h3>
+      <div class="legend">
+        <span><i style="background:var(--out)"></i>输出</span>
+        <span><i style="background:var(--in)"></i>输入</span>
+        <span><i style="background:var(--bi)"></i>双向</span>
+        <span><i style="background:var(--err)"></i>风险</span>
+      </div>
+      <p class="empty" style="margin:12px 0 0">连线指到节点里具体那一行网络；红虚线＝阻断项。</p>
+    </div>
+  </section>
+</main>
+
+<script>
+(function(){
+  var data = JSON.parse(document.getElementById('pindata').textContent || '[]');
+  var svg = document.getElementById('pinmap');
+  var detail = document.getElementById('detail');
+  var rows = Array.prototype.slice.call(svg.querySelectorAll('.pinrow'));
+  var wires = Array.prototype.slice.call(svg.querySelectorAll('.wire'));
+  var current = -1;
+
+  function clearActive(){
+    rows.forEach(function(r){ r.classList.remove('active'); });
+    wires.forEach(function(w){ w.classList.remove('active'); });
+    svg.classList.remove('dim');
+  }
+
+  function showDetail(idx){
+    var d = data[idx];
+    if(!d){ return; }
+    detail.innerHTML =
+      '<dl>' +
+      '<dt>网表网络</dt><dd>' + d.net + '</dd>' +
+      '<dt>芯片引脚</dt><dd>' + d.pin + '</dd>' +
+      '<dt>元件</dt><dd>' + (d.component || '—') + '</dd>' +
+      '<dt>推断功能</dt><dd>' + d.function + '</dd>' +
+      '<dt>方向</dt><dd>' + d.direction + '</dd>' +
+      '<dt>风险</dt><dd style="color:' +
+      (d.level === 'error' ? '#f85149' : (d.level === 'warn' ? '#d29922' : '#7d8590')) + '">' +
+      (d.risk || '无') + '</dd>' +
+      '</dl>';
+  }
+
+  rows.forEach(function(row){
+    var idx = Number(row.getAttribute('data-idx'));
+    row.addEventListener('mouseenter', function(){
+      svg.classList.add('dim');
+      row.classList.add('active');
+      if(wires[idx]) wires[idx].classList.add('active');
+    });
+    row.addEventListener('mouseleave', function(){ clearActive(); });
+    row.addEventListener('click', function(){
+      current = idx;
+      showDetail(idx);
+    });
+  });
+
+  document.querySelectorAll('.toolbar button').forEach(function(btn){
+    btn.addEventListener('click', function(){
+      document.querySelectorAll('.toolbar button').forEach(function(b){ b.classList.remove('on'); });
+      btn.classList.add('on');
+      var f = btn.getAttribute('data-filter');
+      rows.forEach(function(row, i){
+        var d = data[i] || {};
+        var keep = f === 'all'
+          || (f === 'risk' && !!d.risk)
+          || (f !== 'risk' && d.direction === f);
+        row.style.display = keep ? '' : 'none';
+        if(wires[i]) wires[i].style.display = keep ? '' : 'none';
+      });
+    });
+  });
+
+  if(data.length){ showDetail(0); }
+})();
+</script>
+</body>
+</html>

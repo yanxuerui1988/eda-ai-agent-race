@@ -26,6 +26,10 @@ PinPilot 把**工程网表作为 AI 上下文**，把**实物板作为验证终�
 - ✅ 编译 + 烧录 + 串口回读，硬件在环验证（HIL）
 - ✅ 失败时把错误回灌模型自动改版重验（Workflow 闭环）
 - ✅ 同套 Workflow 覆盖 ESP32-S3 / ESP32 / ESP8266 / ESP-01 四种芯片
+- ✅ 引脚映射可视化：`viz` 子命令输出离线单文件 HTML，芯片引脚 ↔ 外设节点连线可交互，重复占用 / strapping / 保留脚 / 仅输入脚当场标红
+- ✅ 本地 Web 控制台：`serve` 子命令起一个只监听回环地址的控制台，浏览器里点四下走完「解析 → 生成 → 编译烧录 → 串口回读」，四阶段进度与日志实时推送（SSE），零前端框架、零外网依赖
+- ✅ 内置芯片手册约束：4 款芯片的引脚能力（ADC 通道 / DAC / 触摸 / strapping / 保留脚 / 固定功能）落成本地 JSON，生成前作为硬约束注入 prompt，生成后逐脚审计；「把 LED 接到 U0TXD 上」这类会导致串口哑掉的工程，编译前就被拦下
+- ✅ 结构化错误回灌：验证不通过时不把整段日志甩给模型，而是拆成「错误类别 + 文件:行:列 + 报错原文 + 出错那行源码」再回灌，只让它修这些错；修复后重验，直到通过或到轮数上限
 
 ## 整体架构
 
@@ -96,9 +100,34 @@ python -m pinpilot.cli parse --project path/to/proj.eprj2
 
 # 只生成代码（不烧录）
 python -m pinpilot.cli generate --netlist path/to/netlist.json --chip esp32s3
+
+# 生成引脚映射可视化图（离线单文件 HTML，双击即开，无需联网）
+python -m pinpilot.cli viz --project ./your-project.eprj3 --out pinmap.html
+
+# 生成硬件在环体检报告（静态→编译→烧录→串口四阶段，带真实耗时与原始日志）
+python -m pinpilot.cli report --netlist ./netlist.json --code ./generated.ino --port COM5 --out report.html
+
+# 起本地 Web 控制台（浏览器里点四下走完全流程，默认只监听 127.0.0.1:8770）
+python -m pinpilot.cli serve
+# 打开 http://127.0.0.1:8770/ ：1 解析网表出引脚图 → 2 调模型生成固件 → 3 编译/烧录/串口验证
+
+# 查内置芯片手册（离线，不需要网表和 Key）
+python -m pinpilot.cli pins                          # 列出已收录芯片
+python -m pinpilot.cli pins --chip esp32s3            # 看整片引脚约束
+python -m pinpilot.cli pins --chip esp32s3 --pin GPIO43   # 查单颗脚能不能用
+python -m pinpilot.cli pins --chip esp32s3 --need adc1    # 按能力找脚
+
+# 带结构化错误回灌的自我修复（固件会被原地改写为修复结果）
+python -m pinpilot.cli fix --netlist ./netlist.json --code ./broken.ino --port COM5 --rounds 2
 ```
 
 ---
+
+## 已知限制（如实记录）
+
+- **自动修复可能删减未报错的功能逻辑。** `fix` 回灌后模型倾向交出“最简可编译版本”，实测出现过修好 `LED_PIN` 未声明后，把未报错的按键读取与 I2C 初始化一并删掉的情况。验证链路只能证明“烧进去了、标记打出来了”，证明不了“外设功能都还在”，修复产物需人工核对功能完整性。
+- **串口验证只认 PINPilot_OK 标记。** 标记是整条闭环的锚点，模型一旦改写后缀（实测出现过 `:SETUP`、`:BOOT`）会直接判失败，这是有意为之，不是误报。
+- **手册数据覆盖 4 款芯片。** ESP32-S3 / ESP32 / ESP8266 / ESP-01 之外的型号会跳过手册审计，只做网表级静态校验。
 
 ## 测试案例（3 个可运行案例）
 
@@ -167,7 +196,13 @@ esp32-pinpilot/
 │   ├── netlist_parser.py     网表解析 + 引脚复用表生成
 │   ├── llm.py                多模型适配层
 │   ├── codegen.py            BSP/驱动代码生成
-│   └── verifier.py           编译/烧录/串口验证
+│   ├── verifier.py           编译/烧录/串口验证
+│   ├── viz.py                引脚映射可视化（离线单文件 HTML）
+│   ├── report.py             硬件在环体检报告（离线单文件 HTML）
+│   ├── server.py             本地 Web 控制台（标准库 http.server + SSE，无前端框架）
+│   ├── datasheet.py          芯片引脚能力检索 / 审计 / 生成前约束注入
+│   ├── repair.py             结构化错误解析 + 回灌修复闭环
+│   └── datasheets/           4 款芯片的引脚手册结构化数据（esp32s3 / esp32 / esp8266 / esp01）
 ├── tests/                    3 个可运行测试案例 + 解析单测
 │   ├── test_case1_esp32s3_gpio.py
 │   ├── test_case2_esp8266_wifi.py

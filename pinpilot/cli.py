@@ -18,6 +18,10 @@ from .eda_bridge import EDABridge, EDABridgeError
 from .netlist_parser import NetlistParser
 from .codegen import CodeGenerator
 from .verifier import Verifier
+from .viz import render_pinmap
+from .report import render_report
+from .server import serve
+from .repair import run_with_repair
 
 
 def _load_netlist(args) -> dict:
@@ -59,6 +63,136 @@ def cmd_generate(args) -> int:
     print(f"[PinPilot] 代码已生成: {out} (模型: {gen.provider.name}/{gen.provider.model})")
     print("-" * 50)
     print(code)
+    return 0
+
+
+def cmd_viz(args) -> int:
+    nl = _load_netlist(args)
+    parsed = NetlistParser().parse(nl, args.chip)
+    out = args.out or "pinmap.html"
+    source = args.project or args.netlist or "—"
+    stats = render_pinmap(parsed, out, {"source": source})
+    print(f"[PinPilot] 引脚映射图已生成: {stats['out']}")
+    print(f"[PinPilot] 芯片={stats['chip']} 引脚={stats['pins']} "
+          f"风险={stats['issues']}（阻断 {stats['errors']} / 待确认 {stats['warnings']}）")
+    return 0
+
+
+def cmd_pins(args) -> int:
+    """查芯片手册：整片摘要 / 单脚能力 / 按需求找脚。"""
+    from . import datasheet as ds
+
+    if not args.chip:
+        print("[PinPilot] 已收录芯片：" + "、".join(ds.available()))
+        return 0
+
+    if args.pin:
+        c = ds.caps(args.chip, args.pin)
+        if not c.get("known"):
+            print(f"[PinPilot] 未收录 {args.chip}，可用：{'、'.join(ds.available())}")
+            return 2
+        print(f"[PinPilot] {args.chip} · GPIO{c['pin']}")
+        print(f"  存在: {'是' if c['exists'] else '否'}")
+        print(f"  可用作普通 IO: {'是' if c['usable'] else '否 — ' + str(c['blocker'])}")
+        for label, key in (("ADC", "adc"), ("DAC", "dac"), ("固定功能", "fixed"),
+                           ("保留", "reserved"), ("仅输入", "input_only"),
+                           ("strapping", "strapping"), ("模组差异", "conditional")):
+            if c.get(key):
+                print(f"  {label}: {c[key]}")
+        if c.get("touch"):
+            print("  触摸: 支持")
+        return 0
+
+    if args.need:
+        rows = ds.find(args.chip, args.need)
+        if not rows:
+            print(f"[PinPilot] {args.chip} 上没有满足 {args.need} 的可用引脚")
+            return 1
+        print(f"[PinPilot] {args.chip} · 满足 {args.need} 的引脚（{len(rows)} 个）")
+        for r in rows:
+            note = f"  ← {r['note']}" if r.get("note") else ""
+            print(f"  GPIO{r['pin']}  {r['capability']}{note}")
+        return 0
+
+    info = ds.describe(args.chip)
+    if not info.get("known"):
+        print(f"[PinPilot] 未收录 {args.chip}，可用：{'、'.join(ds.available())}")
+        return 2
+    print(f"[PinPilot] {info['name']}（{info['chip']}）")
+    print(f"  来源: {info['source']}")
+    print(f"  strapping: {', '.join('GPIO' + p for p in info['strapping']) or '无'}")
+    print(f"  保留脚:    {', '.join('GPIO' + p for p in info['reserved']) or '无'}")
+    print(f"  仅输入:    {', '.join('GPIO' + p for p in info['input_only']) or '无'}")
+    if info["adc"]:
+        adc = "、".join(f"GPIO{k}={v}" for k, v in list(info["adc"].items())[:20])
+        print(f"  ADC:       {adc}")
+    if info["dac"]:
+        print(f"  DAC:       {', '.join('GPIO' + p for p in info['dac'])}")
+    if info["touch"]:
+        print(f"  触摸:      {', '.join('GPIO' + str(p) for p in info['touch'])}")
+    if info["fixed"]:
+        print("  固定功能:  " + "；".join(f"GPIO{k}={v}" for k, v in info["fixed"].items()))
+    return 0
+
+
+def cmd_fix(args) -> int:
+    """带结构化错误回灌的自我修复：验证不过就把错误交回模型重写，最多 N 轮。"""
+    nl = _load_netlist(args)
+    parsed = NetlistParser().parse(nl, args.chip)
+    with open(args.code, "r", encoding="utf-8") as fh:
+        code = fh.read()
+
+    expect = args.tag or CodeGenerator._OK_TAG.get(parsed["chip"], "GPIO")
+    generator = CodeGenerator(args.model)
+    verifier = Verifier(port=args.port, expect_tag=expect)
+
+    print(f"[PinPilot] 起始固件 {args.code}，期望标记 PINPilot_OK:{expect}，最多修复 {args.rounds} 轮")
+    result = run_with_repair(generator, verifier, code, parsed, args.code, max_rounds=args.rounds)
+
+    for r in result["rounds"]:
+        marks = " ".join(
+            f"{s['stage']}={'SKIP' if s.get('skipped') else ('PASS' if s['ok'] else 'FAIL')}"
+            for s in r["stages"]
+        )
+        print(f"[PinPilot] 第 {r['index']} 轮: {marks}（结构化错误 {len(r['errors'])} 条）")
+        for e in r["errors"][:4]:
+            import os as _os
+            loc = f"{_os.path.basename(e['file']) or '-'}:{e['line']}" if e.get("file") else "-"
+            print(f"           - [{e['code']}] {loc} {e['message'][:70]}")
+
+    with open(args.code, "w", encoding="utf-8") as fh:
+        fh.write(result["code"])
+    status = "通过" if result["ok"] else "未通过"
+    print(f"[PinPilot] 最终{status}" + ("（经修复后通过）" if result["ok"] and result["repaired"] else ""))
+    return 0 if result["ok"] else 1
+
+
+def cmd_report(args) -> int:
+    nl = _load_netlist(args)
+    parsed = NetlistParser().parse(nl, args.chip)
+    with open(args.code, "r", encoding="utf-8") as fh:
+        code = fh.read()
+    verifier = Verifier(port=args.port, expect_tag=args.tag)
+    result = verifier.verify(code, parsed, args.code)
+    out = args.out or "report.html"
+    meta = {
+        "netlist": args.project or args.netlist or "—",
+        "code": args.code,
+        "port": args.port or "未指定",
+        "arduino_cli": os.getenv("ARDUINO_CLI", "arduino-cli（从 PATH 查找）"),
+    }
+    stats = render_report(result, parsed, out, meta)
+    print(f"[PinPilot] 体检报告已生成: {stats['out']}")
+    print(f"[PinPilot] 结论={'通过' if stats['ok'] else '未通过'} "
+          f"阶段={stats['stages']} 阻断={stats['errors']}")
+    for stage in result["stages"]:
+        flag = "SKIP" if stage["skipped"] else ("PASS" if stage["ok"] else "FAIL")
+        print(f"  - {stage['stage']}: {flag} {stage['duration']:.2f}s")
+    return 0 if result["ok"] else 1
+
+
+def cmd_serve(args) -> int:
+    serve(host=args.host, port=args.port)
     return 0
 
 
@@ -115,6 +249,41 @@ def build_parser() -> argparse.ArgumentParser:
     sp_gen.add_argument("--goal", default="根据引脚复用表生成外设驱动")
     sp_gen.add_argument("--out", default="generated.ino")
     sp_gen.set_defaults(func=cmd_generate)
+
+    sp_viz = sub.add_parser("viz", help="生成引脚映射可视化图（单文件 HTML）")
+    common(sp_viz)
+    sp_viz.add_argument("--out", default="pinmap.html")
+    sp_viz.set_defaults(func=cmd_viz)
+
+    sp_rep = sub.add_parser("report", help="生成硬件在环体检报告（单文件 HTML）")
+    common(sp_rep)
+    sp_rep.add_argument("--code", required=True, help="待验证的固件代码文件（.ino）")
+    sp_rep.add_argument("--port", help="串口，如 COM5；不填则跳过烧录与串口环节")
+    sp_rep.add_argument("--tag", default="GPIO", help="期望的串口验证标记关键字")
+    sp_rep.add_argument("--out", default="report.html")
+    sp_rep.set_defaults(func=cmd_report)
+
+    sp_srv = sub.add_parser("serve", help="启动本地 Web 控制台（浏览器操作全流程）")
+    sp_srv.add_argument("--host", default="127.0.0.1", help="只建议用回环地址")
+    sp_srv.add_argument("--port", type=int, default=8770)
+    sp_srv.set_defaults(func=cmd_serve)
+
+    sp_pin = sub.add_parser("pins", help="查芯片手册：引脚能力 / 按需求找脚")
+    sp_pin.add_argument("--chip", default="", help="芯片型号；留空列出已收录芯片")
+    sp_pin.add_argument("--pin", default="", help="查单颗脚，如 GPIO43")
+    sp_pin.add_argument("--need", default="", help="按能力找脚：adc / adc1 / adc2 / dac / touch / input_only")
+    sp_pin.set_defaults(func=cmd_pins)
+
+    sp_fix = sub.add_parser("fix", help="验证不通过时带结构化错误回灌，自动修复并重验")
+    sp_fix.add_argument("--netlist", help="Protel2 网表文件")
+    sp_fix.add_argument("--project", help="嘉立创 EDA 工程（.eprj2/.eprj3），自动导出网表")
+    sp_fix.add_argument("--chip", default=None, help="芯片型号，缺省自动识别")
+    sp_fix.add_argument("--code", required=True, help="待修复的固件文件（会被原地改写为修复结果）")
+    sp_fix.add_argument("--model", default="deepseek", help="deepseek/qwen/minimax/claude")
+    sp_fix.add_argument("--port", default=None, help="串口，如 COM5；不传则只验到编译")
+    sp_fix.add_argument("--tag", default=None, help="期望的 PINPilot_OK 后缀，缺省按芯片")
+    sp_fix.add_argument("--rounds", type=int, default=2, help="最多修复轮数，默认 2")
+    sp_fix.set_defaults(func=cmd_fix)
 
     sp_run = sub.add_parser("run", help="端到端闭环")
     common(sp_run)

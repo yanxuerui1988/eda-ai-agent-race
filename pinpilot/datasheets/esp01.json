@@ -1,0 +1,37 @@
+{
+  "chip": "esp01",
+  "name": "ESP-01 (ESP8266 模组)",
+  "source": "ESP-01 / ESP-01S 模组规格书（8 pin 排针引出）",
+  "gpio_range": [0, 3],
+  "absent_gpio": [4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16],
+  "strapping": {
+    "0": "启动模式选择（拉低进下载模式，运行须为高）",
+    "2": "启动模式辅助（上电须为高，模组上已有上拉）"
+  },
+  "reserved": {},
+  "input_only": {},
+  "adc": {},
+  "adc_note": "ESP-01 未引出 A0，本模组无可用 ADC",
+  "touch": [],
+  "dac": {},
+  "fixed_function": {
+    "1": "TXD（占用后串口无输出，串口回读会失败）",
+    "3": "RXD（占用后无法接收 AT 指令）"
+  },
+  "conditional_notes": {
+    "0": "同时是 GPIO0，也是下载模式选择脚",
+    "2": "可用于输出，但上电瞬间不能为低"
+  },
+  "aliases": {
+    "TX": "1", "TXD": "1", "U0TXD": "1", "UART_TX": "1",
+    "RX": "3", "RXD": "3", "U0RXD": "3", "UART_RX": "3"
+  },
+  "pwm_note": "GPIO0/2 支持软件 PWM",
+  "i2c_note": "仅 GPIO0/GPIO2 可作 I2C（除 TX/RX 外仅这两脚引出）",
+  "extra_pins": {
+    "CH_PD": "使能脚，须拉高模组才工作",
+    "RST": "复位脚，低有效",
+    "VCC": "3.3V，实测峰值电流可达 300mA 以上，不可用 USB-TTL 的 3.3V 直接带",
+    "GND": "地"
+  }
+}

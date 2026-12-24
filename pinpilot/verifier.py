@@ -23,6 +23,8 @@ import time
 from dataclasses import dataclass, field
 from typing import Any, Dict, List, Optional
 
+from . import datasheet
+
 
 @dataclass
 class VerifyResult:
@@ -31,6 +33,7 @@ class VerifyResult:
     errors: List[str] = field(default_factory=list)
     log: str = ""
     skipped: bool = False
+    duration: float = 0.0
 
 
 class Verifier:
@@ -66,6 +69,12 @@ class Verifier:
                 errors.append(
                     f"引脚 GPIO{pin} 不在网表允许引脚 {sorted(allowed_pins)} 中（疑似幻觉）"
                 )
+
+        # 网表引脚本身要与芯片手册相符（不存在的脚 / 保留脚 / 串口脚被占用）
+        for issue in datasheet.audit(parsed.get("chip", ""), parsed.get("pinmux", [])):
+            if issue.get("level") == "error":
+                errors.append(f"[手册] {issue['msg']}")
+
         return VerifyResult(ok=not errors, stage="static", errors=errors)
 
     # ------------------------------------------------------------------ 编译/烧录
@@ -143,7 +152,12 @@ class Verifier:
             if own_sketch:
                 shutil.rmtree(sketch_dir, ignore_errors=True)
         if result.returncode != 0:
-            return VerifyResult(False, "compile", [result.stderr[-1000:]], result.stdout)
+            # 诊断行（file:line:col: error: ...）走的是 stderr，必须完整带给
+            # 结构化错误回灌，否则只能退回“整段日志”的粗糙回灌。
+            diag = (result.stderr or "")
+            if result.stdout:
+                diag += "\n" + result.stdout
+            return VerifyResult(False, "compile", [result.stderr[-2000:]], diag[-6000:])
         return VerifyResult(True, "compile", log=result.stdout[-1000:])
 
     def upload(self, code_path: str, chip: str,
@@ -200,6 +214,7 @@ class Verifier:
             import serial  # type: ignore
         except ImportError:
             return VerifyResult(False, "serial", ["未安装 pyserial，无法串口验证"])
+        expect = f"PINPilot_OK:{self.expect_tag}" if self.expect_tag else "PINPilot_OK"
         try:
             with serial.Serial(self.port, self.baud, timeout=1) as ser:
                 # 烧录后芯片需要一次硬复位才会运行新固件；
@@ -218,43 +233,66 @@ class Verifier:
                     line = ser.readline().decode("utf-8", errors="ignore")
                     if line:
                         buf += line
-                        if "PINPilot_OK" in line:
+                        if expect in line:
                             return VerifyResult(True, "serial", log=buf[-2000:])
         except Exception as exc:  # noqa: BLE001
             return VerifyResult(False, "serial", [f"串口打开失败: {exc}"])
-        return VerifyResult(False, "serial", [f"{timeout}s 内未收到 PINPilot_OK"], buf[-2000:])
+        # 收到了 PINPilot_OK 但后缀不对，也要如实判失败：标记是自动修复流程的锚点，
+        # 允许它漂移就等于放弃了“这份固件真的跑起来了”这个判据。
+        if "PINPilot_OK" in buf:
+            got = next((ln.strip() for ln in buf.splitlines() if "PINPilot_OK" in ln), "")
+            return VerifyResult(
+                False, "serial",
+                [f"串口收到 {got!r}，但期望的标记是 {expect!r}（标记被改写了）"],
+                buf[-2000:],
+            )
+        return VerifyResult(False, "serial", [f"{timeout}s 内未收到 {expect}"], buf[-2000:])
 
     # ------------------------------------------------------------------ 汇总
 
     def verify(self, code: str, parsed: Dict[str, Any], code_path: str) -> Dict[str, Any]:
         """完整验证链：静态 → 编译 → 烧录（可选）→ 串口回读（可选）。"""
+        timings: Dict[str, float] = {}
+
+        started = time.time()
         stages = [self.static_check(code, parsed)]
+        timings["static"] = round(time.time() - started, 3)
+
         # 编译→烧录共用同一临时 sketch 目录与固定 build-path，保证 upload 能
         # 找到 compile 产出的固件；环节全部结束后统一清理。
         sketch_dir = self._stage_sketch(code_path)
         build_path = tempfile.mkdtemp(prefix="pinpilot_build_")
         try:
+            started = time.time()
             compile_result = self.compile(
                 code_path, parsed["chip"], sketch_dir, build_path)
+            timings["compile"] = round(time.time() - started, 3)
             stages.append(compile_result)
             # 编译真实失败时不再继续烧录/串口；跳过或通过才进入下一环节。
             if compile_result.ok or compile_result.skipped:
+                started = time.time()
                 upload_result = self.upload(
                     code_path, parsed["chip"], sketch_dir, build_path)
+                timings["upload"] = round(time.time() - started, 3)
                 stages.append(upload_result)
                 if upload_result.ok or upload_result.skipped:
+                    started = time.time()
                     stages.append(self.serial_verify())
+                    timings["serial"] = round(time.time() - started, 3)
         finally:
             shutil.rmtree(sketch_dir, ignore_errors=True)
             shutil.rmtree(build_path, ignore_errors=True)
         # 仅收集非跳过环节的错误；跳过环节视为通过。
         active_errors = [e for s in stages for e in s.errors if not s.skipped]
         ok = all(s.ok or s.skipped for s in stages) and stages[0].ok
+        for s in stages:
+            s.duration = timings.get(s.stage, 0.0)
         return {
             "ok": ok,
+            "chip": parsed.get("chip"),
             "stages": [
                 {"stage": s.stage, "ok": s.ok, "skipped": s.skipped,
-                 "errors": s.errors, "log": s.log}
+                 "errors": s.errors, "log": s.log, "duration": s.duration}
                 for s in stages
             ],
             "errors": active_errors,

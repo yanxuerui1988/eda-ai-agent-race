@@ -11,7 +11,7 @@ from __future__ import annotations
 import re
 from typing import Any, Dict
 
-from . import llm
+from . import datasheet, llm
 
 
 class CodeGenerator:
@@ -34,12 +34,14 @@ class CodeGenerator:
             f"({p['function']}, {p['direction']})"
             for p in parsed["pinmux"]
         )
+        sheet_block = datasheet.prompt_block(chip, parsed["pinmux"])
         return (
             f"目标芯片: {chip}\n"
             f"用户需求: {goal}\n"
             f"以下是从嘉立创 EDA 工程网表解析出的引脚复用表（必须严格使用其中引脚）:\n"
             f"{lines}\n"
-            f"请生成完整可编译的 Arduino 框架固件代码，遵守：\n"
+            + (f"{sheet_block}\n" if sheet_block else "")
+            + f"请生成完整可编译的 Arduino 框架固件代码，遵守：\n"
             f"1. 输出引脚用 pinMode(pin, OUTPUT) + digitalWrite；输入引脚用 "
             f"pinMode(pin, INPUT_PULLUP) + digitalRead；不要混用 ESP-IDF 原生 "
             f"gpio_set_level/gpio_set_direction 等函数。\n"
@@ -57,6 +59,11 @@ class CodeGenerator:
     def generate(self, parsed: Dict[str, Any], goal: str) -> str:
         prompt = self.build_prompt(parsed, goal)
         raw = self.provider.generate(prompt, parsed["chip"])
+        return self._extract_code(raw)
+
+    def generate_raw(self, prompt: str, chip: str = "") -> str:
+        """用现成 prompt 生成（结构化错误回灌时复用同一条模型通路）。"""
+        raw = self.provider.generate(prompt, chip or "esp32")
         return self._extract_code(raw)
 
     # 可作为 C/Arduino 固件起始的行首 token（用于截断模型偶发的前导噪声）
