@@ -1,0 +1,143 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>PinPilot · 硬件在环体检报告</title>
+<style>
+  :root{
+    --bg:#0b0f16; --panel:#121924; --line:#243040; --text:#c9d1d9; --muted:#7d8590;
+    --accent:#2dd4bf; --err:#f85149; --warn:#d29922; --ok:#3fb950;
+  }
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--bg);color:var(--text);
+       font-family:"Segoe UI","PingFang SC","Microsoft YaHei",sans-serif}
+  header{padding:22px 32px 14px;border-bottom:1px solid var(--line)}
+  h1{margin:0;font-size:19px;letter-spacing:.4px}
+  h1 em{color:var(--accent);font-style:normal}
+  .meta{color:var(--muted);font-size:12px;margin-top:6px;
+        font-family:ui-monospace,Consolas,monospace}
+  .verdict{margin:20px 32px;border-radius:16px;padding:20px 24px;display:flex;
+           align-items:center;gap:18px;border:1px solid var(--line);
+           background:linear-gradient(90deg,rgba(63,185,80,.12),rgba(18,25,36,.4))}
+  .verdict.fail{background:linear-gradient(90deg,rgba(248,81,73,.14),rgba(18,25,36,.4));
+                border-color:rgba(248,81,73,.4)}
+  .verdict .big{font-size:26px;font-weight:700;letter-spacing:.5px}
+  .verdict.pass .big{color:var(--ok)}
+  .verdict.fail .big{color:var(--err)}
+  .verdict p{margin:0;color:var(--muted);font-size:13px}
+  .stages{display:grid;grid-template-columns:repeat(auto-fit,minmax(206px,1fr));
+          gap:16px;padding:0 32px}
+  .stage{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:16px}
+  .stage.pass{border-color:rgba(63,185,80,.35)}
+  .stage.fail{border-color:rgba(248,81,73,.45)}
+  .stage-head{display:flex;align-items:center;gap:10px}
+  .idx{width:22px;height:22px;border-radius:50%;background:#1b2532;color:var(--muted);
+       font-size:12px;display:flex;align-items:center;justify-content:center}
+  .name{font-weight:700;font-size:14px}
+  .pill{margin-left:auto;font-size:12px;padding:2px 9px;border-radius:999px}
+  .pill.pass{background:rgba(63,185,80,.15);color:var(--ok)}
+  .pill.fail{background:rgba(248,81,73,.15);color:var(--err)}
+  .pill.skip{background:rgba(125,133,144,.16);color:var(--muted)}
+  .hint{color:var(--muted);font-size:12px;line-height:1.6;margin:8px 0 12px}
+  .meta-row{display:flex;justify-content:space-between;font-size:12px;
+            color:var(--muted);border-top:1px dashed var(--line);padding-top:8px}
+  .meta-row b{color:var(--text);font-family:ui-monospace,Consolas,monospace}
+  .errs{margin:10px 0 0;padding-left:18px;color:var(--err);font-size:12px;line-height:1.6}
+  .errs.skip{color:var(--muted)}
+  .log{margin-top:10px;font-size:12px}
+  .log summary{cursor:pointer;color:var(--muted)}
+  .log pre{white-space:pre-wrap;background:#0d1420;border:1px solid var(--line);
+           border-radius:8px;padding:10px;color:#9aa4b2;max-height:240px;overflow:auto}
+  .cols{display:grid;grid-template-columns:minmax(0,1.2fr) minmax(0,1fr);
+        gap:16px;padding:20px 32px 32px}
+  .panel{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:18px}
+  .panel h3{margin:0 0 12px;font-size:13px;color:var(--muted);letter-spacing:.6px;
+            text-transform:uppercase}
+  .blockers{margin:0;padding-left:18px;color:var(--err);font-size:13px;line-height:1.8}
+  .ok-line{margin:0;color:var(--ok);font-size:13px}
+  table{width:100%;border-collapse:collapse;font-size:12.5px}
+  th{text-align:left;color:var(--muted);font-weight:500;width:96px;padding:7px 0;
+     vertical-align:top}
+  td{padding:7px 0;font-family:ui-monospace,Consolas,monospace;word-break:break-all}
+  tr+tr th,tr+tr td{border-top:1px solid #1b2532}
+  footer{padding:0 32px 28px;color:var(--muted);font-size:11.5px;line-height:1.7}
+</style>
+</head>
+<body>
+<header>
+  <h1>PinPilot · <em>硬件在环体检报告</em></h1>
+  <div class="meta">芯片 esp32s3 · 代码 generated_yuzuki_esp32s3.ino · 生成 2026-12-24 09:19:10</div>
+</header>
+
+<div class="verdict pass">
+  <span class="big">全部通过</span>
+  <p>静态校验通过，编译/烧录/串口按实际环境执行</p>
+</div>
+
+<section class="stages">
+
+    <div class="stage pass">
+      <div class="stage-head">
+        <span class="idx">1</span>
+        <span class="name">静态校验</span>
+        <span class="pill pass">通过</span>
+      </div>
+      <p class="hint">引脚是否越出网表、PINPilot_OK 标记是否存在</p>
+      <div class="meta-row"><span>耗时</span><b>0.00s</b></div>
+      
+      
+    </div>
+    
+    <div class="stage pass">
+      <div class="stage-head">
+        <span class="idx">2</span>
+        <span class="name">编译</span>
+        <span class="pill pass">通过</span>
+      </div>
+      <p class="hint">arduino-cli 真实编译，产出固件</p>
+      <div class="meta-row"><span>耗时</span><b>76.16s</b></div>
+      
+      <details class="log"><summary>原始输出</summary><pre>Sketch uses 277317 bytes (21%) of program storage space. Maximum is 1310720 bytes.
+Global variables use 18872 bytes (5%) of dynamic memory, leaving 308808 bytes for local variables. Maximum is 327680 bytes.</pre></details>
+    </div>
+    
+    <div class="stage skip">
+      <div class="stage-head">
+        <span class="idx">3</span>
+        <span class="name">烧录</span>
+        <span class="pill skip">跳过</span>
+      </div>
+      <p class="hint">固件写入板子，回读 Hash 校验</p>
+      <div class="meta-row"><span>耗时</span><b>—</b></div>
+      <ul class="errs skip"><li>未指定 --port，跳过烧录（软件模式正常）</li></ul>
+      
+    </div>
+    
+    <div class="stage skip">
+      <div class="stage-head">
+        <span class="idx">4</span>
+        <span class="name">串口回读</span>
+        <span class="pill skip">跳过</span>
+      </div>
+      <p class="hint">串口回读 PINPilot_OK，判定功能真的跑起来了</p>
+      <div class="meta-row"><span>耗时</span><b>—</b></div>
+      <ul class="errs skip"><li>未指定 --port，跳过串口验证（软件模式正常）</li></ul>
+      
+    </div>
+    
+</section>
+
+<div class="cols">
+  <div class="panel"><h3>阻断项</h3><p class="ok-line">无。静态校验与已执行的硬件环节均未报错。</p></div>
+  <div class="panel">
+    <h3>本次执行信息</h3>
+    <table><tr><th>芯片</th><td>esp32s3</td></tr><tr><th>网表来源</th><td>tests\fixtures\yuzuki_esp32s3.net</td></tr><tr><th>代码文件</th><td>generated_yuzuki_esp32s3.ino</td></tr><tr><th>占用引脚</th><td>GPIO0, GPIO1, GPIO2, GPIO3, GPIO4, GPIO5, GPIO6, GPIO7, GPIO8, GPIO9, GPIO10, GPIO11, GPIO12, GPIO13, GPIO14, GPIO15, GPIO16, GPIO17, GPIO18, GPIO21, GPIO35, GPIO36, GPIO37, GPIO38, GPIO39, GPIO40, GPIO41, GPIO42, GPIO45, GPIO46, GPIO47, GPIO48</td></tr><tr><th>arduino-cli</th><td>C:\Program Files\arduino-cli\arduino-cli.exe</td></tr><tr><th>串口</th><td>未指定</td></tr><tr><th>生成时间</th><td>2026-12-24 09:19:10</td></tr></table>
+  </div>
+</div>
+
+<footer>
+  「跳过」表示该环节依赖的环境缺失（未装 arduino-cli、未指定串口），如实标注，不按通过计。
+  静态校验为必过环节：引脚编号必须来自网表，模型自行编造的引脚会被当场拦下。
+</footer>
+</body>
+</html>
