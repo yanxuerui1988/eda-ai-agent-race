@@ -1,0 +1,60 @@
+{
+  "ok": false,
+  "chip": "esp8266",
+  "stages": [
+    {
+      "stage": "static",
+      "ok": true,
+      "skipped": false,
+      "errors": [],
+      "log": "",
+      "duration": 0.003,
+      "warnings": [
+        "[C09] 打印 PINPilot_OK 前未调用 Serial.begin —— 串口可能没有输出，回读会超时",
+        "[N07] [手册] GPIO15 是 strapping 脚（上电须为低（内部下拉），拉高则进不了正常运行），作输出/双向时上电瞬间电平由外部电路决定（GND）",
+        "[N07] [手册] GPIO2 是 strapping 脚（启动模式辅助（上电须为高，且不能承受大电流）），作输出/双向时上电瞬间电平由外部电路决定（NET_LED）",
+        "[N07] [手册] GPIO0 是 strapping 脚（启动模式选择（拉低进下载模式，运行须为高）），作输出/双向时上电瞬间电平由外部电路决定（WIFI_STATUS）",
+        "[X01] [交叉] 网表外设脚 GPIO15（LED / LED-TH_BD4.0-P2.54-FD_RED / GND）在生成代码里没有出现，对应功能可能未实现"
+      ]
+    },
+    {
+      "stage": "compile",
+      "ok": true,
+      "skipped": false,
+      "errors": [],
+      "log": "\n\u001b[92mUsed library\u001b[0m      \u001b[92mVersion\u001b[0m \u001b[90mPath\u001b[0m\n\u001b[93mESP8266WiFi\u001b[0m       1.0     \u001b[90mD:\\mixly2.0\\arduino-cli\\Arduino15\\packages\\esp8266\\hardware\\esp8266\\3.1.1\\libraries\\ESP8266WiFi\u001b[0m\n\u001b[93mAdafruit NeoPixel\u001b[0m 1.8.0   \u001b[90mC:\\Users\\Administrator\\WorkBuddy\\esp32-pinpilot\\.arduino_user\\libraries\\Adafruit_NeoPixel\u001b[0m\n\n\u001b[92mUsed platform\u001b[0m   \u001b[92mVersion\u001b[0m \u001b[90mPath\u001b[0m\n\u001b[93mesp8266:esp8266\u001b[0m 3.1.1   \u001b[90mD:\\mixly2.0\\arduino-cli\\Arduino15\\packages\\esp8266\\hardware\\esp8266\\3.1.1\u001b[0m\n",
+      "duration": 61.926,
+      "warnings": []
+    },
+    {
+      "stage": "upload",
+      "ok": true,
+      "skipped": false,
+      "errors": [],
+      "log": "esptool.py v3.0\nSerial port COM4\nConnecting....\nChip is ESP8266EX\nFeatures: WiFi\nCrystal is 26MHz\nMAC: 50:02:91:7b:8f:99\nUploading stub...\nRunning stub...\nStub running...\nConfiguring flash size...\nAuto-detected Flash size: 4MB\nCompressed 271824 bytes to 200053...\nWriting at 0x00000000... (7 %)\nWriting at 0x00004000... (15 %)\nWriting at 0x00008000... (23 %)\nWriting at 0x0000c000... (30 %)\nWriting at 0x00010000... (38 %)\nWriting at 0x00014000... (46 %)\nWriting at 0x00018000... (53 %)\nWriting at 0x0001c000... (61 %)\nWriting at 0x00020000... (69 %)\nWriting at 0x00024000... (76 %)\nWriting at 0x00028000... (84 %)\nWriting at 0x0002c000... (92 %)\nWriting at 0x00030000... (100 %)\nWrote 271824 bytes (200053 compressed) at 0x00000000 in 17.6 seconds (effective 123.5 kbit/s)...\nHash of data verified.\n\nLeaving...\nHard resetting via RTS pin...\nNew upload port: COM4 (serial)\n",
+      "duration": 27.678,
+      "warnings": []
+    },
+    {
+      "stage": "serial",
+      "ok": false,
+      "skipped": false,
+      "errors": [
+        "串口无任何固件输出（产物未调用 Serial.begin()，UART0 未初始化）：115200 监听 300s 0 字节；复位后 74880 ROM 日志 boot mode:(3,6)=正常 Flash 启动，证明固件已烧起；115200/74880/9600/230400 均无可读固件输出 → PINPilot_OK:WIFI 不可回读"
+      ],
+      "warnings": [],
+      "log": "[diagnostic] siliconflow 版 Case2 固件串口回读诊断（2026-12-26 00:36~00:38，COM4，ESP-12F 原模组 4MB，MAC 50:02:91:7b:8f:99）\n1) --serial-retry 监听 115200 共 300 s：0 字节固件输出（既无 \"Connecting to WiFi...\"，也无 PINPilot_OK:WIFI）\n2) 手工复位脉冲后 74880 抓到的 ROM 启动日志（原文，可读）：\n   ets Jan  8 2013,rst cause:2, boot mode:(3,6)\n   load 0x4010f000, len 3424, room 16 tail 0 chksum 0x2e\n   load 0x3fff20b8, len 40, room 8 tail 0 chksum 0x2b csum 0x2b\n   v000425d0 ~ld\n   → boot mode 数字 3 = 正常 Flash 启动（GPIO0=1、GPIO2=1、GPIO15=0），说明固件已烧进并从 Flash 起跑\n3) 115200 复位后抓 10 s：只有 74880 波特率的 ROM 日志在 115200 下的乱码（217 B），无任何固件输出\n4) 74880 / 9600 / 230400 各抓 6 s：只有 ROM 日志（74880 下可读），无固件输出\n5) 结论：该产物 setup() 里从未调用 Serial.begin()，UART0 未初始化 → 固件没有任何串口输出，\n   PINPilot_OK:WIFI 不可回读；Wi-Fi 是否连上也无法由串口确认 → serial 阶段照实记 FAIL（不能算通过）",
+      "duration": 300.0
+    }
+  ],
+  "errors": [
+    "串口无任何固件输出（产物未调用 Serial.begin()，UART0 未初始化）：115200 监听 300s 0 字节；复位后 74880 ROM 日志 boot mode:(3,6)=正常 Flash 启动，证明固件已烧起；115200/74880/9600/230400 均无可读固件输出 → PINPilot_OK:WIFI 不可回读"
+  ],
+  "warnings": [
+    "[C09] 打印 PINPilot_OK 前未调用 Serial.begin —— 串口可能没有输出，回读会超时",
+    "[N07] [手册] GPIO15 是 strapping 脚（上电须为低（内部下拉），拉高则进不了正常运行），作输出/双向时上电瞬间电平由外部电路决定（GND）",
+    "[N07] [手册] GPIO2 是 strapping 脚（启动模式辅助（上电须为高，且不能承受大电流）），作输出/双向时上电瞬间电平由外部电路决定（NET_LED）",
+    "[N07] [手册] GPIO0 是 strapping 脚（启动模式选择（拉低进下载模式，运行须为高）），作输出/双向时上电瞬间电平由外部电路决定（WIFI_STATUS）",
+    "[X01] [交叉] 网表外设脚 GPIO15（LED / LED-TH_BD4.0-P2.54-FD_RED / GND）在生成代码里没有出现，对应功能可能未实现"
+  ]
+}
