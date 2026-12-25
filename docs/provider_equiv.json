@@ -449,7 +449,8 @@
           ],
           "static_ok": false,
           "static_errors": [
-            "引脚 GPIO0 不在网表允许引脚 ['1', '2', '3', 'RX', 'TX'] 中（疑似幻觉）"
+            "引脚 GPIO0 不在网表允许引脚 ['1', '2', '3', 'RX', 'TX'] 中（疑似幻觉）",
+            "对 UART0 串口脚做了 GPIO 操作：pinMode(1)；这些脚被 Serial 占用，当普通 IO 用会让串口回读拿不到 PINPilot_OK"
           ],
           "chars": 976,
           "lines": 44,

@@ -387,9 +387,12 @@ class Handler(BaseHTTPRequestHandler):
             "status": "pass" if static_result.ok else "fail",
             "duration": static_result.duration,
             "errors": static_result.errors,
+            "warnings": static_result.warnings,
         })
         for err in static_result.errors:
             self._sse("log", {"msg": f"[静态] {err}", "level": "error"})
+        for warn in static_result.warnings:
+            self._sse("log", {"msg": f"[提示] {warn}", "level": "warn"})
 
         # 静态都不过就不往硬件走（省时间，也让失败原因聚焦）
         if not static_result.ok:
@@ -457,10 +460,12 @@ class Handler(BaseHTTPRequestHandler):
             "chip": parsed.get("chip"),
             "stages": [
                 {"stage": s.stage, "ok": s.ok, "skipped": s.skipped,
-                 "errors": s.errors, "log": s.log, "duration": s.duration}
+                 "errors": s.errors, "log": s.log, "duration": s.duration,
+                 "warnings": list(s.warnings)}
                 for s in stages
             ],
             "errors": active_errors,
+            "warnings": [w for s in stages for w in s.warnings],
         }
         report_path = os.path.join(_tmpdir(), "report.html")
         render_report(result, parsed, report_path, {

@@ -23,7 +23,7 @@ import time
 from dataclasses import dataclass, field
 from typing import Any, Dict, List, Optional
 
-from . import datasheet
+from . import datasheet, rules
 
 
 @dataclass
@@ -34,6 +34,7 @@ class VerifyResult:
     log: str = ""
     skipped: bool = False
     duration: float = 0.0
+    warnings: List[str] = field(default_factory=list)
 
 
 class Verifier:
@@ -48,62 +49,17 @@ class Verifier:
     # ------------------------------------------------------------------ 静态
 
     def static_check(self, code: str, parsed: Dict[str, Any]) -> VerifyResult:
-        """静态校验：验证标记存在 + 代码非空 + 引脚未越出网表。"""
-        errors: List[str] = []
-        if not code.strip():
-            errors.append("生成代码为空")
-        if "PINPilot_OK" not in code:
-            errors.append("缺少 PINPilot_OK 验证标记，无法做硬件在环判定")
-        elif not re.search(r'"[^"\n]*PINPilot_OK', code):
-            # 标记必须落在字符串字面量里：`Serial.println(PINPilot_OK:WIFI)`
-            # 少了引号就是 C++ 语法错，但按子串查会误判成"标记齐全"（智谱 case2 实测）
-            errors.append("PINPilot_OK 未写在字符串字面量里（少引号会导致编译失败）")
+        """静态校验：走规则库（pinpilot/rules.py，共 34 条，编号见 docs/规则库.md）。
 
-        allowed_pins = {
-            p["chip_pin"].upper().replace("GPIO", "") for p in parsed["pinmux"]
-        }
-        # 网表用 TX/RX 这种符号名时（ESP-01/ESP8266），补上该系列 UART0 的
-        # 数字脚，否则模型老老实实写 1/3 反而会被判成幻觉引脚。
-        chip_name = str(parsed.get("chip", "")).lower()
-        if chip_name in ("esp8266", "esp01") and allowed_pins & {"TX", "RX"}:
-            allowed_pins |= {"1", "3"}
-        # 收集代码里出现的引脚编号：引脚宏、GPIO_NUM_x、Arduino 数字引脚。
-        declared = re.findall(
-            r"#define\s+\w*(?:PIN|LED|KEY|GPIO)\w*\s+(\d+)", code
-        )
-        # 引脚被写成符号名（#define LED_PIN GPIO21）——ESP32 Arduino 内核里
-        # 只有 GPIO_NUM_21，没有 GPIO21；这类写法能过"数字比对"却编不过。
-        if str(parsed.get("chip", "")).startswith("esp32"):
-            for sym in sorted(set(re.findall(
-                    r"#define\s+\w*(?:PIN|LED|KEY|GPIO)\w*\s+(GPIO\d+|IO\d+)\s*(?://.*)?$",
-                    code, re.M))):
-                errors.append(
-                    f"引脚宏被写成符号名 {sym}（ESP32 内核未定义该宏），必须写成数字")
-        # 把 GPIO2 直接当脚号写进 pinMode/digitalWrite：ESP32 与 ESP8266 3.1.2
-        # 内核都没有 GPIO2 这种宏（只有 GPIO_NUM_2 或数字），编译实测报
-        # "'GPIO2' was not declared in this scope"（智谱 case2、通义 case3 各中一次）
-        if chip_name.startswith("esp32") or chip_name in ("esp8266", "esp01"):
-            for bad in sorted(set(re.findall(
-                    r"(?:pinMode|digitalWrite|digitalRead|analogWrite|analogRead|tone)"
-                    r"\(\s*GPIO(\d+)", code))):
-                errors.append(f"把 GPIO{bad} 当脚号直接用（内核未定义该宏，实测编译失败），应写 {bad}")
-        declared += re.findall(
-            r"(?:const|static)\s+(?:int|uint8_t|uint16_t|byte)\s+"
-            r"\w*(?:PIN|LED|KEY)\w*\s*=\s*(\d+)", code)
-        gpio_num = re.findall(r"GPIO_NUM_(\d+)", code)
-        arduino = re.findall(r"(?:pinMode|digitalWrite|digitalRead)\(\s*(\d+)", code)
-        for pin in (*declared, *gpio_num, *arduino):
-            if allowed_pins and pin not in allowed_pins:
-                errors.append(
-                    f"引脚 GPIO{pin} 不在网表允许引脚 {sorted(allowed_pins)} 中（疑似幻觉）"
-                )
+        返回的 ``errors`` 是阻断项（error 级），``warnings`` 是提示项（warn 级，
+        不阻断、只记录）。规则库之外的语义/时序问题交给编译与串口回读。
+        """
+        report = rules.evaluate(code, parsed)
+        return VerifyResult(ok=not report["errors"], stage="static",
+                            errors=report["errors"],
+                            warnings=report["warnings"])
 
-        # 网表引脚本身要与芯片手册相符（不存在的脚 / 保留脚 / 串口脚被占用）
-        for issue in datasheet.audit(parsed.get("chip", ""), parsed.get("pinmux", [])):
-            if issue.get("level") == "error":
-                errors.append(f"[手册] {issue['msg']}")
-
-        return VerifyResult(ok=not errors, stage="static", errors=errors)
+    # 旧版逐条判定保留在 rules.py 的各规则函数里；这里只做规则库入口。
 
     # ------------------------------------------------------------------ 编译/烧录
 
@@ -355,8 +311,10 @@ class Verifier:
             "chip": parsed.get("chip"),
             "stages": [
                 {"stage": s.stage, "ok": s.ok, "skipped": s.skipped,
-                 "errors": s.errors, "log": s.log, "duration": s.duration}
+                 "errors": s.errors, "log": s.log, "duration": s.duration,
+                 "warnings": list(s.warnings)}
                 for s in stages
             ],
             "errors": active_errors,
+            "warnings": [w for s in stages for w in s.warnings],
         }

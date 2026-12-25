@@ -61,6 +61,11 @@ def _stage_card(idx: int, stage: Dict[str, Any]) -> str:
     if log:
         log_html = ('<details class="log"><summary>原始输出</summary>'
                     f'<pre>{_esc(log[-4000:])}</pre></details>')
+    warns = [w for w in (stage.get("warnings") or []) if w]
+    warn_html = ""
+    if warns:
+        items = "".join(f"<li>{_esc(w)}</li>" for w in warns)
+        warn_html = f'<ul class="warns">{items}</ul>'
     return f"""
     <div class="stage {cls}">
       <div class="stage-head">
@@ -71,6 +76,7 @@ def _stage_card(idx: int, stage: Dict[str, Any]) -> str:
       <p class="hint">{_esc(hint)}</p>
       <div class="meta-row"><span>耗时</span><b>{duration_txt}</b></div>
       {error_html}
+      {warn_html}
       {log_html}
     </div>
     """
@@ -161,6 +167,7 @@ def build_html(result: Dict[str, Any], parsed: Dict[str, Any],
   .meta-row b{{color:var(--text);font-family:ui-monospace,Consolas,monospace}}
   .errs{{margin:10px 0 0;padding-left:18px;color:var(--err);font-size:12px;line-height:1.6}}
   .errs.skip{{color:var(--muted)}}
+  .warns{{margin:8px 0 0;padding-left:18px;color:var(--warn);font-size:12px;line-height:1.6}}
   .log{{margin-top:10px;font-size:12px}}
   .log summary{{cursor:pointer;color:var(--muted)}}
   .log pre{{white-space:pre-wrap;background:#0d1420;border:1px solid var(--line);
@@ -205,7 +212,8 @@ def build_html(result: Dict[str, Any], parsed: Dict[str, Any],
 
 <footer>
   「跳过」表示该环节依赖的环境缺失（未装 arduino-cli、未指定串口），如实标注，不按通过计。
-  静态校验为必过环节：引脚编号必须来自网表，模型自行编造的引脚会被当场拦下。
+  静态校验由规则库（pinpilot/rules.py，编号见 docs/规则库.md）执行：红色阻断项 == error 级，黄色提示项 == warn 级（不阻断）。
+  引脚编号必须来自网表，模型自行编造的引脚会被当场拦下。
 </footer>
 </body>
 </html>
