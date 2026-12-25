@@ -56,3 +56,19 @@ def test_esp01_uart_numbers_not_flagged():
 def test_esp01_wrong_uart_number_flagged():
     res = Verifier().static_check(_code("const int PIN_RX = 0;\n"), ESP01_PARSED)
     assert not res.ok
+
+
+def test_bare_gpio_macro_as_argument_rejected():
+    """pinMode(GPIO2, OUTPUT)：内核没有 GPIO2 这个宏，实测编译报未声明。"""
+    res = Verifier().static_check(
+        _code("#define LED_PIN 15\nvoid setup(){ pinMode(GPIO2, OUTPUT); }\n"), ESP32_PARSED)
+    assert not res.ok
+    assert any("GPIO2" in e for e in res.errors)
+
+
+def test_unquoted_marker_rejected():
+    """`Serial.println(PINPilot_OK:WIFI)` 少了引号——按子串查会误判成标记齐全。"""
+    body = "#define LED_PIN 15\nvoid setup(){ Serial.println(PINPilot_OK:WIFI); }\n"
+    res = Verifier().static_check("#include <Arduino.h>\n" + body, ESP32_PARSED)
+    assert not res.ok
+    assert any("字符串字面量" in e for e in res.errors)

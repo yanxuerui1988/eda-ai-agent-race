@@ -1,0 +1,58 @@
+{
+  "case": "case3",
+  "fqbn": "esp8266:esp8266:generic",
+  "note": "真实编译，无实物板上板回读",
+  "providers": {
+    "deepseek": {
+      "ok": true,
+      "seconds": 57.65,
+      "attempts": 3,
+      "env_oom_retry": false,
+      "flash_bytes": 236884,
+      "ram_bytes": 28188,
+      "first_error": "",
+      "log": "compile_case3_deepseek.log"
+    },
+    "qwen": {
+      "ok": false,
+      "seconds": 6.78,
+      "attempts": 1,
+      "env_oom_retry": false,
+      "flash_bytes": null,
+      "ram_bytes": null,
+      "first_error": "C:\\Users\\Administrator\\AppData\\Local\\Temp\\pinpilot_case3_cytj0osv\\case_qwen\\case_qwen.ino:10:11: error: 'GPIO2' was not declared in this scope",
+      "log": "compile_case3_qwen.log"
+    },
+    "zhipu": {
+      "ok": true,
+      "seconds": 54.46,
+      "attempts": 1,
+      "env_oom_retry": false,
+      "flash_bytes": 241176,
+      "ram_bytes": 28620,
+      "first_error": "",
+      "log": "compile_case3_zhipu.log"
+    },
+    "siliconflow": {
+      "ok": true,
+      "seconds": 63.9,
+      "attempts": 1,
+      "env_oom_retry": false,
+      "flash_bytes": 236436,
+      "ram_bytes": 28264,
+      "first_error": "",
+      "log": "compile_case3_siliconflow.log"
+    },
+    "moonshot": {
+      "ok": true,
+      "seconds": 61.59,
+      "attempts": 1,
+      "env_oom_retry": false,
+      "flash_bytes": 237412,
+      "ram_bytes": 28260,
+      "first_error": "",
+      "log": "compile_case3_moonshot.log"
+    }
+  },
+  "summary": "4/5 编译通过"
+}

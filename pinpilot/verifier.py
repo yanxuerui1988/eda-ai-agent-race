@@ -54,6 +54,10 @@ class Verifier:
             errors.append("生成代码为空")
         if "PINPilot_OK" not in code:
             errors.append("缺少 PINPilot_OK 验证标记，无法做硬件在环判定")
+        elif not re.search(r'"[^"\n]*PINPilot_OK', code):
+            # 标记必须落在字符串字面量里：`Serial.println(PINPilot_OK:WIFI)`
+            # 少了引号就是 C++ 语法错，但按子串查会误判成"标记齐全"（智谱 case2 实测）
+            errors.append("PINPilot_OK 未写在字符串字面量里（少引号会导致编译失败）")
 
         allowed_pins = {
             p["chip_pin"].upper().replace("GPIO", "") for p in parsed["pinmux"]
@@ -75,7 +79,14 @@ class Verifier:
                     code, re.M))):
                 errors.append(
                     f"引脚宏被写成符号名 {sym}（ESP32 内核未定义该宏），必须写成数字")
-        # const int LED_PIN = 2; 这类声明也要纳入网表校验，否则换个写法就绕过
+        # 把 GPIO2 直接当脚号写进 pinMode/digitalWrite：ESP32 与 ESP8266 3.1.2
+        # 内核都没有 GPIO2 这种宏（只有 GPIO_NUM_2 或数字），编译实测报
+        # "'GPIO2' was not declared in this scope"（智谱 case2、通义 case3 各中一次）
+        if chip_name.startswith("esp32") or chip_name in ("esp8266", "esp01"):
+            for bad in sorted(set(re.findall(
+                    r"(?:pinMode|digitalWrite|digitalRead|analogWrite|analogRead|tone)"
+                    r"\(\s*GPIO(\d+)", code))):
+                errors.append(f"把 GPIO{bad} 当脚号直接用（内核未定义该宏，实测编译失败），应写 {bad}")
         declared += re.findall(
             r"(?:const|static)\s+(?:int|uint8_t|uint16_t|byte)\s+"
             r"\w*(?:PIN|LED|KEY)\w*\s*=\s*(\d+)", code)

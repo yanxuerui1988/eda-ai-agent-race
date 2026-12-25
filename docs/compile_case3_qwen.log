@@ -1,0 +1,4 @@
+C:\Users\Administrator\AppData\Local\Temp\pinpilot_case3_cytj0osv\case_qwen\case_qwen.ino: In function 'void setup()':
+C:\Users\Administrator\AppData\Local\Temp\pinpilot_case3_cytj0osv\case_qwen\case_qwen.ino:10:11: error: 'GPIO2' was not declared in this scope
+   10 |   pinMode(GPIO2, OUTPUT);
+      |           ^~~~~
