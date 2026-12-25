@@ -5,8 +5,12 @@
   "providers": {
     "deepseek": {
       "ok": true,
-      "seconds": 65.04,
-      "attempts": 1,
+      "seconds": 103.2,
+      "attempts": 2,
+      "retry_reasons": [
+        "cc1plus 内存不足"
+      ],
+      "code_level_error": false,
       "env_oom_retry": false,
       "flash_bytes": 238960,
       "ram_bytes": 28268,
@@ -15,8 +19,13 @@
     },
     "qwen": {
       "ok": true,
-      "seconds": 77.59,
-      "attempts": 2,
+      "seconds": 88.71,
+      "attempts": 3,
+      "retry_reasons": [
+        "环境类失败（退出码 1，日志无 文件:行:列 error）",
+        "环境类失败（退出码 1，日志无 文件:行:列 error）"
+      ],
+      "code_level_error": false,
       "env_oom_retry": false,
       "flash_bytes": 238976,
       "ram_bytes": 28304,
@@ -25,18 +34,24 @@
     },
     "zhipu": {
       "ok": false,
-      "seconds": 9.08,
+      "seconds": 9.82,
       "attempts": 1,
+      "retry_reasons": [],
+      "code_level_error": true,
       "env_oom_retry": false,
       "flash_bytes": null,
       "ram_bytes": null,
-      "first_error": "C:\\Users\\Administrator\\AppData\\Local\\Temp\\pinpilot_case2_tia0ezlg\\case_zhipu\\case_zhipu.ino:7:11: error: 'GPIO2' was not declared in this scope",
+      "first_error": "C:\\Users\\Administrator\\AppData\\Local\\Temp\\pinpilot_case2_tyhpmmnb\\case_zhipu\\case_zhipu.ino:7:11: error: 'GPIO2' was not declared in this scope",
       "log": "compile_case2_zhipu.log"
     },
     "siliconflow": {
       "ok": true,
-      "seconds": 85.21,
-      "attempts": 1,
+      "seconds": 113.01,
+      "attempts": 2,
+      "retry_reasons": [
+        "环境类失败（退出码 1，日志无 文件:行:列 error）"
+      ],
+      "code_level_error": false,
       "env_oom_retry": false,
       "flash_bytes": 238048,
       "ram_bytes": 28348,
@@ -45,8 +60,10 @@
     },
     "moonshot": {
       "ok": true,
-      "seconds": 60.67,
-      "attempts": 3,
+      "seconds": 66.96,
+      "attempts": 1,
+      "retry_reasons": [],
+      "code_level_error": false,
       "env_oom_retry": false,
       "flash_bytes": 239136,
       "ram_bytes": 28268,

@@ -5,8 +5,12 @@
   "providers": {
     "deepseek": {
       "ok": true,
-      "seconds": 57.65,
-      "attempts": 3,
+      "seconds": 92.02,
+      "attempts": 2,
+      "retry_reasons": [
+        "环境类失败（退出码 1，日志无 文件:行:列 error）"
+      ],
+      "code_level_error": false,
       "env_oom_retry": false,
       "flash_bytes": 236884,
       "ram_bytes": 28188,
@@ -15,18 +19,24 @@
     },
     "qwen": {
       "ok": false,
-      "seconds": 6.78,
+      "seconds": 5.31,
       "attempts": 1,
+      "retry_reasons": [],
+      "code_level_error": true,
       "env_oom_retry": false,
       "flash_bytes": null,
       "ram_bytes": null,
-      "first_error": "C:\\Users\\Administrator\\AppData\\Local\\Temp\\pinpilot_case3_cytj0osv\\case_qwen\\case_qwen.ino:10:11: error: 'GPIO2' was not declared in this scope",
+      "first_error": "C:\\Users\\Administrator\\AppData\\Local\\Temp\\pinpilot_case3_kzwqtr0e\\case_qwen\\case_qwen.ino:10:11: error: 'GPIO2' was not declared in this scope",
       "log": "compile_case3_qwen.log"
     },
     "zhipu": {
       "ok": true,
-      "seconds": 54.46,
-      "attempts": 1,
+      "seconds": 64.78,
+      "attempts": 2,
+      "retry_reasons": [
+        "环境类失败（退出码 1，日志无 文件:行:列 error）"
+      ],
+      "code_level_error": false,
       "env_oom_retry": false,
       "flash_bytes": 241176,
       "ram_bytes": 28620,
@@ -35,8 +45,10 @@
     },
     "siliconflow": {
       "ok": true,
-      "seconds": 63.9,
+      "seconds": 78.01,
       "attempts": 1,
+      "retry_reasons": [],
+      "code_level_error": false,
       "env_oom_retry": false,
       "flash_bytes": 236436,
       "ram_bytes": 28264,
@@ -45,8 +57,12 @@
     },
     "moonshot": {
       "ok": true,
-      "seconds": 61.59,
-      "attempts": 1,
+      "seconds": 54.65,
+      "attempts": 2,
+      "retry_reasons": [
+        "环境类失败（退出码 1，日志无 文件:行:列 error）"
+      ],
+      "code_level_error": false,
       "env_oom_retry": false,
       "flash_bytes": 237412,
       "ram_bytes": 28260,

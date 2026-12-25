@@ -45,6 +45,7 @@ def compile_one(d: str, fqbn: str) -> dict:
     注意：重试只在**没有代码级错误**时发生，避免把真正的编译错误重试掩盖掉。
     """
     attempts = 0
+    retry_reasons: list[str] = []
     build_dir = os.path.join(d, "build")
     while True:
         attempts += 1
@@ -68,6 +69,8 @@ def compile_one(d: str, fqbn: str) -> dict:
         code_err = bool(re.search(r"\.(ino|h|cpp|c):\d+(:\d+)?:\s*(fatal )?error:", log))
         env_fail = proc.returncode != 0 and not code_err
         if (oom or env_fail) and attempts < 6:
+            retry_reasons.append(
+                "cc1plus 内存不足" if oom else f"环境类失败（退出码 {proc.returncode}，日志无 文件:行:列 error）")
             time.sleep(6 * attempts)
             shutil.rmtree(build_dir, ignore_errors=True)
             continue
@@ -92,6 +95,8 @@ def compile_one(d: str, fqbn: str) -> dict:
             "ok": bool(payload.get("success", proc.returncode == 0)) and not oom and not env_fail,
             "seconds": cost,
             "attempts": attempts,
+            "retry_reasons": retry_reasons,
+            "code_level_error": code_err,   # True 即“日志里有 文件:行:列 error”，此类失败一律不重试
             "env_oom_retry": oom,
             "flash_bytes": flash,
             "ram_bytes": ram,
