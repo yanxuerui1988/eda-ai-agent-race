@@ -1,0 +1,511 @@
+{
+  "generated_by": "tools/provider_equiv_diff.py",
+  "note": "同一 fixture / 同一 prompt，唯一变量是厂商；指标为离线对照，不是编译或上板结果",
+  "cases": {
+    "case1": {
+      "chip": "esp32s3",
+      "net_pins": 32,
+      "allowed_pins": [
+        0,
+        1,
+        2,
+        3,
+        4,
+        5,
+        6,
+        7,
+        8,
+        9,
+        10,
+        11,
+        12,
+        13,
+        14,
+        15,
+        16,
+        17,
+        18,
+        21,
+        35,
+        36,
+        37,
+        38,
+        39,
+        40,
+        41,
+        42,
+        45,
+        46,
+        47,
+        48
+      ],
+      "goal_pins": [
+        15
+      ],
+      "majority_calls": [
+        "Serial.begin",
+        "Serial.println",
+        "delay"
+      ],
+      "providers": {
+        "deepseek": {
+          "declared_pins": [
+            48
+          ],
+          "declared_names": {
+            "WS2812_PIN": 48
+          },
+          "symbolic_pins": [],
+          "hallucinated_pins": [],
+          "goal_pins": [
+            15
+          ],
+          "goal_covered": [],
+          "calls": [
+            "Serial.begin",
+            "Serial.println"
+          ],
+          "static_ok": true,
+          "static_errors": [],
+          "chars": 1009,
+          "lines": 47,
+          "behaviors": {
+            "PINPILOT_OK": false
+          },
+          "missing_majority_calls": [
+            "delay"
+          ]
+        },
+        "qwen": {
+          "declared_pins": [
+            1
+          ],
+          "declared_names": {
+            "NUM_LEDS": 1
+          },
+          "symbolic_pins": [
+            "LED_PIN=GPIO21"
+          ],
+          "hallucinated_pins": [],
+          "goal_pins": [
+            15
+          ],
+          "goal_covered": [],
+          "calls": [
+            "Serial.begin",
+            "Serial.println",
+            "delay"
+          ],
+          "static_ok": false,
+          "static_errors": [
+            "引脚宏被写成符号名 GPIO21（ESP32 内核未定义该宏），必须写成数字"
+          ],
+          "chars": 985,
+          "lines": 41,
+          "behaviors": {
+            "PINPILOT_OK": false
+          },
+          "missing_majority_calls": []
+        },
+        "zhipu": {
+          "declared_pins": [],
+          "declared_names": {},
+          "symbolic_pins": [],
+          "hallucinated_pins": [],
+          "goal_pins": [
+            15
+          ],
+          "goal_covered": [],
+          "calls": [
+            "Serial.println",
+            "delay",
+            "pinMode"
+          ],
+          "static_ok": true,
+          "static_errors": [],
+          "chars": 1065,
+          "lines": 39,
+          "behaviors": {
+            "PINPILOT_OK": false
+          },
+          "missing_majority_calls": [
+            "Serial.begin"
+          ]
+        },
+        "siliconflow": {
+          "declared_pins": [],
+          "declared_names": {},
+          "symbolic_pins": [],
+          "hallucinated_pins": [],
+          "goal_pins": [
+            15
+          ],
+          "goal_covered": [],
+          "calls": [
+            "Serial.begin",
+            "Serial.println",
+            "delay",
+            "pinMode"
+          ],
+          "static_ok": true,
+          "static_errors": [],
+          "chars": 925,
+          "lines": 35,
+          "behaviors": {
+            "PINPILOT_OK": false
+          },
+          "missing_majority_calls": []
+        },
+        "moonshot": {
+          "declared_pins": [
+            48
+          ],
+          "declared_names": {
+            "WS2812_PIN": 48
+          },
+          "symbolic_pins": [],
+          "hallucinated_pins": [],
+          "goal_pins": [
+            15
+          ],
+          "goal_covered": [],
+          "calls": [
+            "Serial.begin",
+            "Serial.println",
+            "delay"
+          ],
+          "static_ok": true,
+          "static_errors": [],
+          "chars": 949,
+          "lines": 36,
+          "behaviors": {
+            "PINPILOT_OK": false
+          },
+          "missing_majority_calls": []
+        }
+      }
+    },
+    "case2": {
+      "chip": "esp8266",
+      "net_pins": 2,
+      "allowed_pins": [
+        0,
+        2
+      ],
+      "goal_pins": [
+        2
+      ],
+      "majority_calls": [
+        "Serial.begin",
+        "Serial.println",
+        "WiFi.begin",
+        "delay",
+        "digitalWrite",
+        "pinMode"
+      ],
+      "providers": {
+        "deepseek": {
+          "declared_pins": [
+            2
+          ],
+          "declared_names": {
+            "PIN_LED": 2
+          },
+          "symbolic_pins": [],
+          "hallucinated_pins": [],
+          "goal_pins": [
+            2
+          ],
+          "goal_covered": [
+            2
+          ],
+          "calls": [
+            "Serial.begin",
+            "Serial.println",
+            "WiFi.begin",
+            "delay",
+            "digitalWrite",
+            "pinMode"
+          ],
+          "static_ok": true,
+          "static_errors": [],
+          "chars": 1235,
+          "lines": 52,
+          "behaviors": {
+            "PINPILOT_OK": false,
+            "WiFi.begin": true
+          },
+          "missing_majority_calls": []
+        },
+        "qwen": {
+          "declared_pins": [
+            0,
+            2
+          ],
+          "declared_names": {
+            "LED_PIN": 2,
+            "WIFI_STATUS_PIN": 0
+          },
+          "symbolic_pins": [],
+          "hallucinated_pins": [],
+          "goal_pins": [
+            2
+          ],
+          "goal_covered": [
+            2
+          ],
+          "calls": [
+            "Serial.begin",
+            "Serial.println",
+            "WiFi.begin",
+            "delay",
+            "digitalWrite",
+            "pinMode"
+          ],
+          "static_ok": true,
+          "static_errors": [],
+          "chars": 1240,
+          "lines": 54,
+          "behaviors": {
+            "PINPILOT_OK": false,
+            "WiFi.begin": true
+          },
+          "missing_majority_calls": []
+        },
+        "zhipu": {
+          "declared_pins": [],
+          "declared_names": {},
+          "symbolic_pins": [],
+          "hallucinated_pins": [],
+          "goal_pins": [
+            2
+          ],
+          "goal_covered": [],
+          "calls": [
+            "Serial.begin",
+            "Serial.println",
+            "WiFi.begin",
+            "delay",
+            "digitalWrite",
+            "pinMode"
+          ],
+          "static_ok": true,
+          "static_errors": [],
+          "chars": 672,
+          "lines": 31,
+          "behaviors": {
+            "PINPILOT_OK": false,
+            "WiFi.begin": true
+          },
+          "missing_majority_calls": []
+        },
+        "siliconflow": {
+          "declared_pins": [
+            0,
+            2
+          ],
+          "declared_names": {
+            "LED_PIN": 2,
+            "WIFI_STATUS_PIN": 0
+          },
+          "symbolic_pins": [],
+          "hallucinated_pins": [],
+          "goal_pins": [
+            2
+          ],
+          "goal_covered": [
+            2
+          ],
+          "calls": [
+            "Serial.println",
+            "WiFi.begin",
+            "delay",
+            "pinMode"
+          ],
+          "static_ok": true,
+          "static_errors": [],
+          "chars": 877,
+          "lines": 40,
+          "behaviors": {
+            "PINPILOT_OK": false,
+            "WiFi.begin": true
+          },
+          "missing_majority_calls": [
+            "Serial.begin",
+            "digitalWrite"
+          ]
+        },
+        "moonshot": {
+          "declared_pins": [],
+          "declared_names": {},
+          "symbolic_pins": [],
+          "hallucinated_pins": [],
+          "goal_pins": [
+            2
+          ],
+          "goal_covered": [],
+          "calls": [
+            "Serial.begin",
+            "Serial.println",
+            "WiFi.begin",
+            "delay",
+            "digitalRead",
+            "digitalWrite",
+            "pinMode"
+          ],
+          "static_ok": true,
+          "static_errors": [],
+          "chars": 1409,
+          "lines": 55,
+          "behaviors": {
+            "PINPILOT_OK": false,
+            "WiFi.begin": true
+          },
+          "missing_majority_calls": []
+        }
+      }
+    },
+    "case3": {
+      "chip": "esp01",
+      "net_pins": 3,
+      "allowed_pins": [
+        2
+      ],
+      "goal_pins": [],
+      "majority_calls": [
+        "Serial.begin",
+        "Serial.println",
+        "delay",
+        "digitalWrite",
+        "pinMode"
+      ],
+      "providers": {
+        "deepseek": {
+          "declared_pins": [],
+          "declared_names": {},
+          "symbolic_pins": [],
+          "hallucinated_pins": [],
+          "goal_pins": [],
+          "goal_covered": [],
+          "calls": [
+            "Serial.begin",
+            "Serial.println",
+            "delay"
+          ],
+          "static_ok": true,
+          "static_errors": [],
+          "chars": 1432,
+          "lines": 81,
+          "behaviors": {
+            "PINPILOT_OK": false,
+            "AT+": true
+          },
+          "missing_majority_calls": [
+            "digitalWrite",
+            "pinMode"
+          ]
+        },
+        "qwen": {
+          "declared_pins": [],
+          "declared_names": {},
+          "symbolic_pins": [],
+          "hallucinated_pins": [],
+          "goal_pins": [],
+          "goal_covered": [],
+          "calls": [
+            "Serial.begin",
+            "Serial.println",
+            "delay",
+            "digitalWrite",
+            "pinMode"
+          ],
+          "static_ok": true,
+          "static_errors": [],
+          "chars": 693,
+          "lines": 24,
+          "behaviors": {
+            "PINPILOT_OK": false,
+            "AT+": true
+          },
+          "missing_majority_calls": []
+        },
+        "zhipu": {
+          "declared_pins": [],
+          "declared_names": {},
+          "symbolic_pins": [],
+          "hallucinated_pins": [],
+          "goal_pins": [],
+          "goal_covered": [],
+          "calls": [
+            "Serial.begin",
+            "Serial.println",
+            "delay",
+            "pinMode"
+          ],
+          "static_ok": false,
+          "static_errors": [
+            "引脚 GPIO0 不在网表允许引脚 ['1', '2', '3', 'RX', 'TX'] 中（疑似幻觉）"
+          ],
+          "chars": 976,
+          "lines": 44,
+          "behaviors": {
+            "PINPILOT_OK": false,
+            "AT+": false
+          },
+          "missing_majority_calls": [
+            "digitalWrite"
+          ]
+        },
+        "siliconflow": {
+          "declared_pins": [],
+          "declared_names": {},
+          "symbolic_pins": [],
+          "hallucinated_pins": [],
+          "goal_pins": [],
+          "goal_covered": [],
+          "calls": [
+            "Serial.begin",
+            "Serial.println",
+            "delay",
+            "digitalWrite",
+            "pinMode"
+          ],
+          "static_ok": true,
+          "static_errors": [],
+          "chars": 542,
+          "lines": 31,
+          "behaviors": {
+            "PINPILOT_OK": false,
+            "AT+": true
+          },
+          "missing_majority_calls": []
+        },
+        "moonshot": {
+          "declared_pins": [],
+          "declared_names": {},
+          "symbolic_pins": [],
+          "hallucinated_pins": [],
+          "goal_pins": [],
+          "goal_covered": [],
+          "calls": [
+            "Serial.begin",
+            "Serial.println",
+            "delay",
+            "digitalRead",
+            "digitalWrite",
+            "pinMode"
+          ],
+          "static_ok": true,
+          "static_errors": [],
+          "chars": 1953,
+          "lines": 70,
+          "behaviors": {
+            "PINPILOT_OK": false,
+            "AT+": true
+          },
+          "missing_majority_calls": []
+        }
+      }
+    }
+  }
+}
