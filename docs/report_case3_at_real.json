@@ -1,0 +1,66 @@
+{
+  "kind": "at_real_dialogue",
+  "ok": true,
+  "errors": [],
+  "stages": [
+    {
+      "stage": "AT",
+      "ok": true,
+      "duration": 0.18,
+      "log": "AT\r\n\r\nOK\r\n",
+      "errors": []
+    },
+    {
+      "stage": "AT+GMR",
+      "ok": true,
+      "duration": 0.19,
+      "log": "AT+GMR\r\nAT version:1.7.5.0(Oct 20 2021 19:14:04)\r\nSDK version:3.0.5(b29dcd3)\r\ncompile time:Oct 20 2021 20:13:45\r\nBin version(Wroom 02):1.7.5\r\nOK\r\n",
+      "warnings": [
+        "AT version:1.7.5.0(Oct 20 2021 19:14:04) · SDK version:3.0.5(b29dcd3)"
+      ],
+      "errors": []
+    },
+    {
+      "stage": "AT+CWMODE=1",
+      "ok": true,
+      "duration": 0.25,
+      "log": "AT+CWMODE=1\r\n\r\nOK\r\n",
+      "errors": []
+    },
+    {
+      "stage": "AT+CWJAP=\"<SSID>\",\"<PASSWORD>\"",
+      "ok": true,
+      "duration": 6.07,
+      "log": "AT+CWJAP=\"<SSID>\",\"<PASSWORD>\"\r\nWIFI CONNECTED\r\nWIFI GOT IP\r\n\r\nOK\r\n",
+      "warnings": [],
+      "errors": []
+    },
+    {
+      "stage": "AT+CIFSR",
+      "ok": true,
+      "duration": 0.17,
+      "log": "AT+CIFSR\r\n+CIFSR:STAIP,\"192.168.1.252\"\r\n+CIFSR:STAMAC,\"f4:cf:a2:e3:bf:e7\"\r\n\r\nOK\r\n",
+      "warnings": [
+        "STAIP=192.168.1.252"
+      ],
+      "errors": []
+    },
+    {
+      "stage": "AT+CWJAP?",
+      "ok": true,
+      "duration": 0.17,
+      "log": "AT+CWJAP?\r\n+CWJAP:\"<SSID>\",\"f8:e3:5f:89:ba:49\",1,-48,0\r\n\r\nOK\r\n",
+      "errors": []
+    }
+  ],
+  "marker": "PINPilot_OK:AT",
+  "meta": {
+    "generated_at": "2026-12-25 22:55:08",
+    "port": "COM4",
+    "baud": 115200,
+    "role": "外部主控（本机经 CH340 USB-UART）→ ESP-01 乐鑫官方 AT 固件 1.7.5.0",
+    "ssid_sha256_16": "51db929f8d802748",
+    "password_sha256_16": "e39ad1254ddecbfe",
+    "case3_artifact_basis": "deepseek"
+  }
+}
