@@ -1,0 +1,105 @@
+{
+  "meta": {
+    "source": "lceda-pro CLI: samples/eprj3_case2_esp8266/PinPilot Case2 ESP8266.eprj3",
+    "session": "",
+    "format": "Protel2",
+    "chip": "",
+    "note": "由仓内 samples/eprj3_case2_esp8266 真实 .eprj3 工程经 lceda-pro CLI 导出的 Protel2 网表解析得到；非手工构造"
+  },
+  "components": [
+    {
+      "ref": "U1",
+      "value": "ESP-12F",
+      "model": "WIRELM-SMD_ESP-12F"
+    },
+    {
+      "ref": "R1",
+      "value": "0603WAF1001T5E",
+      "model": "R0603"
+    },
+    {
+      "ref": "D1",
+      "value": "LED",
+      "model": "LED-TH_BD4.0-P2.54-FD_RED"
+    }
+  ],
+  "nets": [
+    {
+      "name": "+3V3",
+      "pins": [
+        {
+          "component": "U1",
+          "pin": "1",
+          "pinFunc": "RST"
+        },
+        {
+          "component": "U1",
+          "pin": "3",
+          "pinFunc": "EN"
+        },
+        {
+          "component": "U1",
+          "pin": "8",
+          "pinFunc": "VCC"
+        }
+      ]
+    },
+    {
+      "name": "GND",
+      "pins": [
+        {
+          "component": "U1",
+          "pin": "15",
+          "pinFunc": "GND"
+        },
+        {
+          "component": "U1",
+          "pin": "16",
+          "pinFunc": "IO15"
+        },
+        {
+          "component": "D1",
+          "pin": "2"
+        }
+      ]
+    },
+    {
+      "name": "NET_LED",
+      "pins": [
+        {
+          "component": "U1",
+          "pin": "17",
+          "pinFunc": "IO2"
+        },
+        {
+          "component": "R1",
+          "pin": "1"
+        }
+      ]
+    },
+    {
+      "name": "WIFI_STATUS",
+      "pins": [
+        {
+          "component": "U1",
+          "pin": "18",
+          "pinFunc": "IO0"
+        }
+      ]
+    },
+    {
+      "name": "LED_A",
+      "pins": [
+        {
+          "component": "R1",
+          "pin": "2"
+        },
+        {
+          "component": "D1",
+          "pin": "1",
+          "pinFunc": "+"
+        }
+      ]
+    }
+  ]
+}
