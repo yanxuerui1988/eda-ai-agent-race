@@ -1,0 +1,9 @@
+[1] initialize → protocolVersion=2024-11-05 server=pinpilot v0.6.0
+[2] tools/list → 4 个工具：pinpilot_parse, pinpilot_generate, pinpilot_verify, pinpilot_pins
+[3] pinpilot_parse → chip=esp32s3 引脚 4 条，手册审计问题 1 条
+[4] pinpilot_generate → deepseek/deepseek-v4-pro 生成 202 字符，含 PINPilot_OK=True
+[5] pinpilot_verify → 静态 未通过（引脚 GPIO48 不在网表允许引脚 ['2', '3', '4', '5'] 中（疑似幻觉））
+[6] pinpilot_pins → esp32s3 支持 adc1 的脚 10 个
+[7] 反例校验（空标记）→ 正确判失败：['缺少 PINPilot_OK 验证标记，无法做硬件在环判定']
+[8] 真实 Protel2 .net 载入 → 能读入并解析，但该板无 ESP32 主控，如实报错：EDABridgeError: 网表中未发现主控芯片 GPIO 连接
+[9] 无主控网表（不指定 chip）→ 明确报错而非伪造结果：EDABridgeError: 未能从网表识别主控芯片（ESP32 系列）

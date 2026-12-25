@@ -194,7 +194,26 @@ class EDABridge:
         else:
             from .netlist_stdnet import parse_stdnet
 
-            netlist = parse_stdnet(text, source=Path(path).name)
+            source = Path(path).name
+            # 两种文本网表：专业版 Protel2（元件段含 PARTTYPE/FOOTPRINT 关键字）
+            # 与标准版 Protel（位置式元件段）。先按关键字选路，解析出空结果再互换兜底
+            # ——之前只走 parse_stdnet，喂 Protel2 会得到空 components。
+            protel2_first = ("PARTTYPE" in text or "FOOTPRINT" in text)
+            order = (("protel2", "stdnet") if protel2_first else ("stdnet", "protel2"))
+            netlist = {}
+            for kind in order:
+                try:
+                    cand = (parse_protel2(text, source) if kind == "protel2"
+                            else parse_stdnet(text, source=source))
+                except Exception:
+                    continue
+                if cand.get("components") or cand.get("nets"):
+                    netlist = cand
+                    break
+            if not netlist:
+                # 两种都空：留最后一次尝试的产物，交给 _validate 报准确原因
+                netlist = (parse_protel2(text, source) if protel2_first
+                           else parse_stdnet(text, source=source))
         EDABridge._validate(netlist)
         return netlist
 
