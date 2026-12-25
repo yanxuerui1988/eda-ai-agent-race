@@ -58,10 +58,27 @@ class Verifier:
         allowed_pins = {
             p["chip_pin"].upper().replace("GPIO", "") for p in parsed["pinmux"]
         }
+        # 网表用 TX/RX 这种符号名时（ESP-01/ESP8266），补上该系列 UART0 的
+        # 数字脚，否则模型老老实实写 1/3 反而会被判成幻觉引脚。
+        chip_name = str(parsed.get("chip", "")).lower()
+        if chip_name in ("esp8266", "esp01") and allowed_pins & {"TX", "RX"}:
+            allowed_pins |= {"1", "3"}
         # 收集代码里出现的引脚编号：引脚宏、GPIO_NUM_x、Arduino 数字引脚。
         declared = re.findall(
             r"#define\s+\w*(?:PIN|LED|KEY|GPIO)\w*\s+(\d+)", code
         )
+        # 引脚被写成符号名（#define LED_PIN GPIO21）——ESP32 Arduino 内核里
+        # 只有 GPIO_NUM_21，没有 GPIO21；这类写法能过"数字比对"却编不过。
+        if str(parsed.get("chip", "")).startswith("esp32"):
+            for sym in sorted(set(re.findall(
+                    r"#define\s+\w*(?:PIN|LED|KEY|GPIO)\w*\s+(GPIO\d+|IO\d+)\s*(?://.*)?$",
+                    code, re.M))):
+                errors.append(
+                    f"引脚宏被写成符号名 {sym}（ESP32 内核未定义该宏），必须写成数字")
+        # const int LED_PIN = 2; 这类声明也要纳入网表校验，否则换个写法就绕过
+        declared += re.findall(
+            r"(?:const|static)\s+(?:int|uint8_t|uint16_t|byte)\s+"
+            r"\w*(?:PIN|LED|KEY)\w*\s*=\s*(\d+)", code)
         gpio_num = re.findall(r"GPIO_NUM_(\d+)", code)
         arduino = re.findall(r"(?:pinMode|digitalWrite|digitalRead)\(\s*(\d+)", code)
         for pin in (*declared, *gpio_num, *arduino):

@@ -40,7 +40,7 @@ from .eda_bridge import EDABridge, EDABridgeError
 from .matrix import build_html as build_matrix_html
 from .netlist_parser import NetlistParser
 from .report import render_report
-from .repair import build_repair_prompt, parse_stage_logs
+from .repair import build_repair_prompt, guard_repair, guard_retry_block, parse_stage_logs
 from .runs import Run, list_runs, runs_root, summarize
 from .verifier import Verifier
 from .viz import render_pinmap
@@ -640,12 +640,27 @@ class Handler(BaseHTTPRequestHandler):
                     run.stage(f"r{idx}-repair", "running",
                               f"{len(diags)} 条结构化错误回灌：{', '.join(classes)}")
                 try:
-                    cur_code = gen.generate_raw(prompt, parsed.get("chip", ""))
+                    new_code = gen.generate_raw(prompt, parsed.get("chip", ""))
+                    gate = guard_repair(cur_code, new_code, diags)
+                    if not gate["ok"]:
+                        self._sse("log", {"msg": f"修复稿删掉了 {len(gate['lost'])} 个"
+                                                 "与报错无关的外设符号，要求重出并恢复…",
+                                          "level": "err"})
+                        new_code = gen.generate_raw(
+                            prompt + guard_retry_block(gate["lost"]), parsed.get("chip", ""))
+                        gate = guard_repair(cur_code, new_code, diags)
+                    if not gate["ok"]:
+                        msg = "修复稿仍删除外设符号（" + "、".join(gate["lost"]) + "），已拒绝应用"
+                        self._sse("error", {"msg": msg})
+                        if run:
+                            run.stage(f"r{idx}-repair", "fail", msg)
+                        break
                 except Exception as exc:  # noqa: BLE001
                     self._sse("error", {"msg": f"修复生成失败: {exc}"})
                     if run:
                         run.stage(f"r{idx}-repair", "fail", str(exc))
                     break
+                cur_code = new_code
                 with open(code_path, "w", encoding="utf-8") as fh:
                     fh.write(cur_code)
                 with _STATE_LOCK:

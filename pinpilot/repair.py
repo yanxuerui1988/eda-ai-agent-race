@@ -148,6 +148,65 @@ def parse_stage_logs(stages: List[Dict[str, Any]]) -> List[DiagError]:
     return errors
 
 
+# ---- 修复守门：修复稿不许删掉「与报错无关」的外设符号 ---------------------
+#
+# 实测踩过的坑：修好 LED_PIN 未声明之后，模型顺手把没报错的按键读取和
+# Wire.begin(41,42) 一起删了——编译过了，功能没了。prompt 里的"不许删减"
+# 只是软约束，这里补一道确定性硬闸：修复前有、修复后没了、且报错没指向它，
+# 就判违规，拒绝应用这一稿。
+
+# 只守"删了就少功能"的东西：#define 引脚/常量名 + 外设与总线初始化调用。
+_GUARD_DEFINE_RE = re.compile(r"^\s*#define\s+([A-Za-z_]\w*)", re.M)
+_GUARD_CALL_RE = re.compile(
+    r"\b(pinMode|digitalWrite|digitalRead|analogRead|analogWrite|tone|noTone"
+    r"|Wire\.begin\w*|SPI\.begin|Serial\w*\.begin|ledcSetup|ledcAttach\w*"
+    r"|WiFi\.begin)\s*\("
+)
+
+
+def extract_guard_symbols(code: str) -> Dict[str, set]:
+    """抽出修复前后都必须存在的符号集合（defines / 外设初始化调用）。"""
+    text = code or ""
+    return {
+        "defines": set(_GUARD_DEFINE_RE.findall(text)),
+        "calls": set(_GUARD_CALL_RE.findall(text)),
+    }
+
+
+def guard_repair(before: str, after: str,
+                 diags: Optional[List[DiagError]] = None) -> Dict[str, Any]:
+    """检查修复稿是否删掉了与报错无关的外设符号。
+
+    返回 {ok, lost:[...], kept, total}；lost 为空才算可以应用。
+    报错本身指向的符号允许删改（那是正当修复），其余一律不许动。
+    """
+    b = extract_guard_symbols(before)
+    a = extract_guard_symbols(after)
+    allowed_text = "\n".join(
+        f"{d.snippet or ''} {d.message or ''}" for d in (diags or []))
+    lost: List[str] = []
+    for kind in ("defines", "calls"):
+        for sym in sorted(b[kind] - a[kind]):
+            if sym and sym in allowed_text:
+                continue
+            lost.append(f"{kind}:{sym}")
+    return {
+        "ok": not lost,
+        "lost": lost,
+        "kept": {k: len(b[k] & a[k]) for k in ("defines", "calls")},
+        "total": {k: len(b[k]) for k in ("defines", "calls")},
+    }
+
+
+def guard_retry_block(lost: List[str]) -> str:
+    """违规模一次后，把这批被删掉的符号作为硬约束补进重试 prompt。"""
+    syms = "、".join(item.split(":", 1)[1] for item in lost)
+    return (
+        "\n【补充硬约束】上一稿删掉了下列原本存在、且与报错无关的外设符号："
+        f"{syms}。本稿必须把它们原样恢复并保留；只许改报错涉及的位置。"
+    )
+
+
 def build_repair_prompt(code: str, errors: List[DiagError],
                         parsed: Dict[str, Any], max_errors: int = 8,
                         expect_tag: str = "") -> str:
@@ -232,7 +291,21 @@ def run_with_repair(generator, verifier, code: str, parsed: Dict[str, Any],
         # 带着结构化错误回灌，让模型重写
         prompt = build_repair_prompt(
             cur_code, diags, parsed, expect_tag=getattr(verifier, "expect_tag", ""))
-        cur_code = generator.generate_raw(prompt, parsed.get("chip", ""))
+        chip = parsed.get("chip", "")
+        new_code = generator.generate_raw(prompt, chip)
+        gate = guard_repair(cur_code, new_code, diags)
+        if not gate["ok"]:
+            # 违规模一次：把被删掉的符号写成硬约束再要一稿
+            new_code = generator.generate_raw(prompt + guard_retry_block(gate["lost"]), chip)
+            gate = guard_repair(cur_code, new_code, diags)
+        if not gate["ok"]:
+            # 仍然删功能：拒绝应用，保留上一版（宁可继续失败，也不交付少一截的固件）
+            rounds[-1]["guard"] = {"applied": False, "lost": gate["lost"],
+                                   "reason": "修复稿删除了与报错无关的外设符号"}
+            return {"ok": False, "code": cur_code, "code_path": code_path,
+                    "rounds": rounds, "repaired": False, "guard": gate}
+        rounds[-1]["guard"] = {"applied": True, "lost": [], "kept": gate["kept"]}
+        cur_code = new_code
         with open(code_path, "w", encoding="utf-8") as fh:
             fh.write(cur_code)
 
