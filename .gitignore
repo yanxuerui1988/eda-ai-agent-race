@@ -41,6 +41,10 @@ generated_*/
 /generated_*.ino
 !/generated_*_deepseek.ino
 !/generated_yuzuki_esp32s3.ino
+# 多厂商横向实测产物一律入库，供评审对照 docs/provider_bench.json 核验
+!/generated_case*_qwen.ino
+!/generated_case*_zhipu.ino
+!/generated_case*_siliconflow.ino
 .tmp_eda/
 .tmp_sk/
 .tmp_video/

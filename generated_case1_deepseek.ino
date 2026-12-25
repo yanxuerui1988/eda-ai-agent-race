@@ -1,52 +1,47 @@
-#include <Arduino.h>
-#include <driver/gpio.h>
+#include <Adafruit_NeoPixel.h>
 
-// 引脚定义：严格按网表使用 GPIO2 输出 LED、GPIO3 输入按键
-#define LED_GPIO GPIO_NUM_2
-#define KEY_GPIO GPIO_NUM_3
+#define WS2812_PIN 48
+#define NUMPIXELS 1
 
-// 按键消抖时间（ms）
-#define DEBOUNCE_MS 20
+Adafruit_NeoPixel strip(NUMPIXELS, WS2812_PIN, NEO_GRB + NEO_KHZ800);
 
-// LED 当前状态
-static bool led_on = false;
-// 按键上次电平，上拉时默认高电平
-static int last_key_level = 1;
+// 七色循环：红、橙、黄、绿、青、蓝、紫
+uint32_t colorList[7];
+uint8_t colorIndex = 0;
+unsigned long lastChange = 0;
 
-void setup(void) {
+void setup() {
   Serial.begin(115200);
-  delay(100);
 
-  // LED 输出，默认熄灭
-  gpio_set_direction(LED_GPIO, GPIO_MODE_OUTPUT);
-  gpio_set_level(LED_GPIO, 0);
+  strip.begin();
+  strip.setBrightness(64);  // 限制亮度
+  strip.clear();
 
-  // 按键输入并开启内部上拉
-  // 注意：GPIO3 是 strapping 引脚，上电时外部电平需谨慎设计
-  gpio_set_direction(KEY_GPIO, GPIO_MODE_INPUT);
-  gpio_set_pull_mode(KEY_GPIO, GPIO_PULLUP_ONLY);
+  // 初始化七种颜色
+  colorList[0] = strip.Color(255, 0, 0);
+  colorList[1] = strip.Color(255, 128, 0);
+  colorList[2] = strip.Color(255, 255, 0);
+  colorList[3] = strip.Color(0, 255, 0);
+  colorList[4] = strip.Color(0, 255, 255);
+  colorList[5] = strip.Color(0, 0, 255);
+  colorList[6] = strip.Color(128, 0, 128);
 
-  // 读取初始按键电平，避免误触发
-  last_key_level = gpio_get_level(KEY_GPIO);
-
-  Serial.println("PINPilot_OK:GPIO_INIT");
+  strip.show();
+  Serial.println("PINPilot_OK:GPIO");
 }
 
-void loop(void) {
-  int key_level = gpio_get_level(KEY_GPIO);
+void loop() {
+  unsigned long now = millis();
 
-  // 检测按键按下下降沿（按键一端接 GND，按下为低）
-  if (last_key_level == 1 && key_level == 0) {
-    delay(DEBOUNCE_MS);
-    key_level = gpio_get_level(KEY_GPIO);
-    if (key_level == 0) {
-      led_on = !led_on;
-      gpio_set_level(LED_GPIO, led_on ? 1 : 0);
-      Serial.print("PINPilot_OK:KEY_PRESSED LED=");
-      Serial.println(led_on ? 1 : 0);
-    }
+  if (now - lastChange >= 4000UL) {
+    lastChange = now;
+
+    strip.setPixelColor(0, colorList[colorIndex]);
+    strip.show();
+
+    // 每次换色打印一次硬件在环验证标记
+    Serial.println("PINPilot_OK:GPIO");
+
+    colorIndex = (colorIndex + 1) % 7;
   }
-
-  last_key_level = key_level;
-  delay(10);
 }
