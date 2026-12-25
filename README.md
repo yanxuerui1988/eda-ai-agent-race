@@ -13,7 +13,8 @@
 3. `docs/pinmap_xiaozhi_8pin.html`——8 脚 / 3 外设引脚图（风险 0）；
 4. `docs/provider_matrix.html` ——5 家厂商 × 3 案例横评；
 5. `docs/provider_equiv.html`——换模型对照 + 真实编译，一页看完（含对我们不利的数字）；JSON 原件 `docs/provider_equiv.json`；
-6. `demo_pinpilot_err.mp4`（71.78 s）——编译失败 → 结构化回灌 → 一轮通过。
+6. `demo_pinpilot_short.mp4`（116.27 s）——**先看这条**：钩子 → 解析 → 出码 → 四阶段 → 实拍灯效 → 失败回灌 → 8 脚回读 → 成绩单（含不利数据）。
+7. `demo_pinpilot_err.mp4`（71.78 s）——编译失败 → 结构化回灌 → 一轮通过。
 
 只想看一次真机：`runs/20261225-092229-esp32s3-web`（9 阶段 PASS 529.8 s，含 prompt 原文与生成代码；该目录不入库，公开证据见 `docs/pinmap_xiaozhi_8pin.html` + `hil/xiaozhi_8pin_test/`）。
 
@@ -238,6 +239,7 @@ python tools/bench_providers.py deepseek qwen zhipu siliconflow moonshot
 ## 演示视频
 
 - 主片 `demo_pinpilot.mp4`：61 秒 / 1920×1080 / 25fps，8 段配音，已发布抖音 / 小红书 / 快手（链接见 `docs/提交材料清单.md`），简介含 `#嘉立创EDA AI生态热身赛`。
+- 传播版 `demo_pinpilot_short.mp4`：116.27 秒 / 1920×1080 / 25fps，12 段配音 + 手机实拍灯效，含「坏消息也一起放」的成绩单段；封面 `docs/封面_传播版_{竖屏,横屏}.png`、四平台文案 `docs/传播版发布文案.md`、分镜表 `演示视频脚本.md`。
 - 异常处理专片 `demo_pinpilot_err.mp4`：71.78 秒 / 1920×1080 / 25fps，7 段配音，逐段展示「静态拦幻觉引脚 → 真实编译报错 → 结构化错误回灌改版一轮通过 → USB 口条件变化自动处理」，随公开仓库提供，可直接点击播放。
 - 分镜、时长、话术与重制脚本见 `演示视频脚本.md`、`tools/video/`。
 
@@ -301,6 +303,7 @@ esp32-pinpilot/
 ├── 演示视频脚本.md           视频分镜脚本
 ├── demo_pinpilot.mp4         61s 主片（已发布抖音/小红书/快手）
 ├── demo_pinpilot_err.mp4     71.78s 异常处理专片（失败→回灌→通过）
+├── demo_pinpilot_short.mp4   116s 传播版（实拍+回灌+成绩单，发平台用）
 ├── requirements.txt
 ├── pinpilot/                 核心包
 │   ├── cli.py                CLI 入口（parse/generate/viz/pins/fix/report/serve/run/runs）
