@@ -35,6 +35,9 @@ run_real.py
 .vscode/
 .idea/
 
+# 运行存档：本机实时数据（含绝对路径与串口日志），不入库
+runs/
+
 # 真机构建产物与按芯片生成的中间目录（样例代码见 generated_*_deepseek.ino）
 build_*/
 generated_*/
