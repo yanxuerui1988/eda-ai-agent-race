@@ -58,7 +58,16 @@ _DEFAULT_BASH_CANDIDATES = [
 #   dmt_EditorControl.waitForDocumentReady / dmt_EditorControl.activateDocument /
 #   sch_Document.waitForAllDocsConsistent / sch_ManufactureData.getNetlistFile
 _NETLIST_PROBE_JS = """\
-const pages = await eda.dmt_Schematic.getAllSchematicPagesInfo();
+// 真机踩坑（2026-12-25，真实 .eprj3 首次 headless 打开）：open 返回后工程树尚未就绪，
+// 立刻调 getAllSchematicPagesInfo() 会拿到空数组（误报「工程内未找到原理图图页」）。
+// 先 waitForReady，再对页列表做有限重试。
+try { await eda.dmt_Project.waitForReady(); } catch (e) {}
+let pages = null;
+for (let i = 0; i < 15; i++) {
+  pages = await eda.dmt_Schematic.getAllSchematicPagesInfo();
+  if (pages && pages.length) break;
+  await new Promise(r => setTimeout(r, 1000));
+}
 if (!pages || !pages.length) throw new Error('工程内未找到原理图图页');
 const page = pages[0];
 const tabId = await eda.dmt_EditorControl.openDocument(page.uuid);
@@ -220,8 +229,13 @@ class EDABridge:
     # ------------------------------------------------------------------ CLI 内部
 
     def _open_project(self, proj: Path) -> str:
-        """打开工程并返回 sessionId。"""
-        envelope = self._run_cli(["open", "--path", str(proj)])
+        """打开工程并返回 sessionId。
+
+        必须传**绝对路径**：经 Git Bash 调 CLI 时相对路径能「打开成功」拿到 sessionId，
+        但渲染进程按自身 cwd 解析找不到工程目录，随后探针会误报「工程内未找到原理图图页」
+        （2026-12-25 真实 .eprj3 踩坑，35s 超时后暴露）。
+        """
+        envelope = self._run_cli(["open", "--path", str(proj.resolve())])
         if not envelope.get("ok"):
             raise EDABridgeError(f"打开工程失败: {envelope.get('error')}")
         value = envelope.get("value") or {}
@@ -335,6 +349,18 @@ _NET_BLOCK_RE = re.compile(r"\(([^()]*)", re.S)
 _PIN_RE = re.compile(r"^\s*([A-Za-z]+\d+)-([^\s]+)")
 
 
+def _pin_function(line: str) -> str:
+    """取 Protel2 引脚条目的引脚功能名。
+
+    行格式: ``U1-17 ESP-12F-IO2 Passive`` —— 第二列是「符号名-引脚名」，
+    取最后一段作引脚名；电阻/电容这类符号末段就是脚号（如 ``...-1``），调用方按纯数字过滤。
+    """
+    parts = line.split()
+    if len(parts) < 2 or "-" not in parts[1]:
+        return ""
+    return parts[1].rsplit("-", 1)[1].strip()
+
+
 def _parse_component_block(block: str) -> Optional[Dict[str, str]]:
     """解析单个元件段方括号块，提取位号 / 型号 / 封装。"""
     lines = [ln.strip() for ln in block.splitlines() if ln.strip()]
@@ -395,7 +421,13 @@ def parse_protel2(text: str, source: str, session: str = "") -> Dict[str, Any]:
             if not m:
                 continue
             ref, pin = m.group(1), m.group(2)
-            pins.append({"component": ref, "pin": pin})
+            entry: Dict[str, str] = {"component": ref, "pin": pin}
+            # 第三列形如 ``ESP-12F-IO2``（符号名-引脚名）：Protel2 的引脚条目只有脚号，
+            # 真实 .eprj3 导出时靠这一列把「U1-17」还原成符号上的 GPIO 名（IO2）。
+            func = _pin_function(line)
+            if func and not func.isdigit():
+                entry["pinFunc"] = func
+            pins.append(entry)
             components.setdefault(ref, {"ref": ref, "value": "", "model": ""})
         if pins:
             nets.append({"name": net_name, "pins": pins})

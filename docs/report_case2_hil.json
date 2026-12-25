@@ -1,0 +1,58 @@
+{
+  "ok": true,
+  "chip": "esp8266",
+  "stages": [
+    {
+      "stage": "static",
+      "ok": true,
+      "skipped": false,
+      "errors": [],
+      "log": "",
+      "duration": 0.003,
+      "warnings": [
+        "[N07] [手册] GPIO15 是 strapping 脚（上电须为低（内部下拉），拉高则进不了正常运行），作输出/双向时上电瞬间电平由外部电路决定（GND）",
+        "[N07] [手册] GPIO2 是 strapping 脚（启动模式辅助（上电须为高，且不能承受大电流）），作输出/双向时上电瞬间电平由外部电路决定（NET_LED）",
+        "[N07] [手册] GPIO0 是 strapping 脚（启动模式选择（拉低进下载模式，运行须为高）），作输出/双向时上电瞬间电平由外部电路决定（WIFI_STATUS）",
+        "[X01] [交叉] 网表外设脚 GPIO15（LED / LED-TH_BD4.0-P2.54-FD_RED / GND）在生成代码里没有出现，对应功能可能未实现"
+      ]
+    },
+    {
+      "stage": "compile",
+      "ok": true,
+      "skipped": false,
+      "errors": [],
+      "log": "",
+      "duration": 61.824,
+      "warnings": []
+    },
+    {
+      "stage": "upload",
+      "ok": true,
+      "skipped": true,
+      "errors": [
+        "未指定 --port，跳过烧录（软件模式正常）"
+      ],
+      "log": "",
+      "duration": 0.0,
+      "warnings": []
+    },
+    {
+      "stage": "serial",
+      "ok": true,
+      "skipped": true,
+      "errors": [
+        "未指定 --port，跳过串口验证（软件模式正常）"
+      ],
+      "log": "",
+      "duration": 0.0,
+      "warnings": []
+    }
+  ],
+  "errors": [],
+  "warnings": [
+    "[N07] [手册] GPIO15 是 strapping 脚（上电须为低（内部下拉），拉高则进不了正常运行），作输出/双向时上电瞬间电平由外部电路决定（GND）",
+    "[N07] [手册] GPIO2 是 strapping 脚（启动模式辅助（上电须为高，且不能承受大电流）），作输出/双向时上电瞬间电平由外部电路决定（NET_LED）",
+    "[N07] [手册] GPIO0 是 strapping 脚（启动模式选择（拉低进下载模式，运行须为高）），作输出/双向时上电瞬间电平由外部电路决定（WIFI_STATUS）",
+    "[X01] [交叉] 网表外设脚 GPIO15（LED / LED-TH_BD4.0-P2.54-FD_RED / GND）在生成代码里没有出现，对应功能可能未实现"
+  ]
+}

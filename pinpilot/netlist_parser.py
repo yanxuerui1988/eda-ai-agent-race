@@ -132,15 +132,16 @@ class NetlistParser:
                 # 只取主控自己的引脚：外设上的 SDA/SCL/SCK 等同名脚不能当成芯片脚
                 if masters and comp not in masters:
                     continue
-                if not self._is_chip_pin(pin_name, chip):
+                chip_pin = self._chip_pin_name(pin_name, pin.get("pinFunc", ""), chip)
+                if not chip_pin:
                     continue
                 func, direction = self._infer_function(
-                    name, pin_name, peripheral_model, peripheral_pin
+                    name, chip_pin, peripheral_model, peripheral_pin
                 )
                 usages.append(
                     PinUsage(
                         net=name,
-                        chip_pin=pin_name,
+                        chip_pin=chip_pin,
                         component=comp,
                         function=func,
                         direction=direction,
@@ -158,11 +159,27 @@ class NetlistParser:
         refs: set[str] = set()
         for c in netlist.get("components", []):
             text = f"{c.get('value', '')} {c.get('model', '')}".lower()
-            if re.search(r"esp32|esp8266|esp-?01", text):
+            if re.search(r"esp32|esp8266|esp-?01|esp-?12", text):
                 ref = c.get("ref")
                 if ref:
                     refs.add(ref)
         return refs
+
+    @staticmethod
+    def _chip_pin_name(pin_name: str, pin_func: str, chip: str) -> str:
+        """把网表里的引脚标识归一成主控 GPIO 名（GPIO2 / GPIO0 …）；非 GPIO 脚返回空串。
+
+        真实 .eprj3/.eprj2 的 Protel2 文本网表里引脚条目只有脚号（``U1-17``），
+        符号上的引脚名在第三列（``ESP-12F-IO2`` → ``pinFunc='IO2'``）。ESP 专业版符号
+        用 ``IO2`` / ``GPIO2`` 两种写法，统一成数据手册口径 ``GPIO2``；
+        ``ADC`` / ``RST`` / ``EN`` 这类非 GPIO 脚不算（由 N 类规则另行核对电源脚）。
+        """
+        if NetlistParser._is_chip_pin(pin_name, chip):
+            return pin_name
+        m = re.match(r"^(?:GPIO|IO)(\d+)$", (pin_func or "").strip().upper())
+        if m:
+            return f"GPIO{int(m.group(1))}"
+        return ""
 
     @staticmethod
     def _is_chip_pin(pin_name: str, chip: str) -> bool:

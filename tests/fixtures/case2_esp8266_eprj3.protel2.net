@@ -1,0 +1,233 @@
+PROTEL NETLIST 2.0
+[
+DESIGNATOR
+U1
+FOOTPRINT
+WIRELM-SMD_ESP-12F
+PARTTYPE
+ESP-12F
+DESCRIPTION
+核心芯片:-;频率:2.4GHz;天线形式:PCB;发射功率:15dBm;接收灵敏度:-96dBm;
+Component Kind
+Standard
+Add into BOM
+yes
+Convert to PCB
+yes
+Device
+ESP-12F
+PCB Layer
+Default
+Symbol
+ESP-12F
+Designator
+U1
+Unique ID
+gge1
+Name
+2.4GHz
+Reuse Block
+
+Group ID
+
+Channel ID
+
+Manufacturer
+DOIT(四博智联)
+Manufacturer Part
+ESP-12F
+Supplier
+LCSC
+Supplier Part
+C19949064
+LCSC Part Name
+ESP8266 WiFi模组,32Mbit Flash, 通用模组
+Supplier Footprint
+SMD,24x16mm
+JLCPCB Part Class
+Extended Part
+Datasheet
+https://item.szlcsc.com/datasheet/ESP-12F/21278194.html
+Utilized IC / Part
+-
+Wireless Standard
+WIFI4
+Interface Type
+UART
+Value
+2.4GHz
+Antenna Type
+PCB
+Output Power
+15dBm
+Voltage - Supply
+3.3V
+Receive  Current
+55mA
+Send  Current
+375mA
+Sensitivity
+-96dBm
+Operating Temperature
+-40℃~+85℃
+Features
+WIFI直连；mesh组网；在线OTA
+Description
+核心芯片:-;频率:2.4GHz;天线形式:PCB;发射功率:15dBm;接收灵敏度:-96dBm;
+3D Model Title
+WIRELM-SMD_ESP-12F
+
+*
+]
+[
+DESIGNATOR
+R1
+FOOTPRINT
+R0603
+PARTTYPE
+0603WAF1001T5E
+DESCRIPTION
+电阻类型:厚膜电阻;阻值:1kΩ;精度:±1%;功率:100mW;工作电压:75V;温度系数:±100ppm/℃;
+Component Kind
+Standard
+Add into BOM
+yes
+Convert to PCB
+yes
+Device
+0603WAF1001T5E
+PCB Layer
+Default
+Symbol
+0603WAF1001T5E
+Designator
+R1
+Unique ID
+gge2
+Name
+1kΩ
+Reuse Block
+
+Group ID
+
+Channel ID
+
+Manufacturer
+UNI-ROYAL(厚声)
+Manufacturer Part
+0603WAF1001T5E
+Supplier
+LCSC
+Supplier Part
+C21190
+LCSC Part Name
+1kΩ ±1% 100mW 厚膜电阻
+Supplier Footprint
+0603
+JLCPCB Part Class
+Basic Part
+Datasheet
+https://item.szlcsc.com/datasheet/0603WAF1001T5E/21904.html
+Type
+厚膜电阻
+Value
+1kΩ
+Tolerance
+±1%
+Power(Watts)
+100mW
+Voltage-Supply(Max)
+75V
+Temperature Coefficient
+±100ppm/℃
+Operating Temperature
+-55℃~+155℃
+Description
+电阻类型:厚膜电阻;阻值:1kΩ;精度:±1%;功率:100mW;工作电压:75V;温度系数:±100ppm/℃;
+3D Model Title
+R0603
+
+*
+]
+[
+DESIGNATOR
+D1
+FOOTPRINT
+LED-TH_BD4.0-P2.54-FD_RED
+PARTTYPE
+LED
+DESCRIPTION
+
+Component Kind
+Standard
+Add into BOM
+yes
+Convert to PCB
+yes
+Device
+LED
+PCB Layer
+Default
+Symbol
+LED_C9900015665
+Designator
+D1
+Unique ID
+gge3
+Name
+LED
+Reuse Block
+
+Group ID
+
+Channel ID
+
+Manufacturer
+
+Manufacturer Part
+LED
+Supplier
+LCSC
+Supplier Part
+C9900015665
+LCSC Part Name
+LED
+Supplier Footprint
+SIP-2P
+JLCPCB Part Class
+Extended Part
+Datasheet
+
+Description
+
+3D Model Title
+LED-TH_BD4.0-P2.54-FD_RED
+
+*
+]
+(
++3V3 
+U1-1 ESP-12F-RST Passive 
+U1-3 ESP-12F-EN Passive 
+U1-8 ESP-12F-VCC Passive 
+)
+(
+GND 
+U1-15 ESP-12F-GND Passive 
+U1-16 ESP-12F-IO15 Passive 
+D1-2 LED-- Passive 
+)
+(
+NET_LED 
+U1-17 ESP-12F-IO2 Passive 
+R1-1 0603WAF1001T5E-1 Input   
+)
+(
+WIFI_STATUS 
+U1-18 ESP-12F-IO0 Passive 
+)
+(
+LED_A 
+R1-2 0603WAF1001T5E-2 Input   
+D1-1 LED-+ Passive 
+)
