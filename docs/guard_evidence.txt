@@ -1,0 +1,26 @@
+修复守门（guard_repair）确定性自检
+==================================================================
+
+[A] 删掉与报错无关的 #define（符号级）
+     期望 拦下 → 实际 拦下
+     lost=['defines:LED_PIN']
+     kept={'defines': 1, 'calls': 1, 'callsigs': 1}  total={'defines': 2, 'calls': 1, 'callsigs': 1}
+
+[B] 函数还在、引脚实参被换号（实参级）
+     期望 拦下 → 实际 拦下
+     lost=['args:digitalWrite(LED_PIN, LOW)']
+     kept={'defines': 0, 'calls': 4, 'callsigs': 7}  total={'defines': 0, 'calls': 4, 'callsigs': 8}
+
+[C] 只改报错指向的那个符号（正当修复）
+     期望 放行 → 实际 放行
+     lost=[]
+     kept={'defines': 2, 'calls': 1, 'callsigs': 1}  total={'defines': 2, 'calls': 1, 'callsigs': 1}
+
+结论：3/3 符合预期。
+
+说明：
+  1. 本文件由 tools/guard_demo.py 生成，可随时重跑复现（不调模型、不联网）。
+  2. 真实修复轮次的守门结果记录在 run_with_repair() 的 rounds[i].guard；
+     当前 runs/ 存档是解析/上板类，不含 fix 轮次，故这里用确定性样例给证据，
+     另有 tests/test_repair_guard.py（10 条）在离线回归里覆盖同一逻辑。
+  3. 守门只做符号级与实参级，不做语义级：控制流/时序改坏仍靠编译与串口回读兜底。

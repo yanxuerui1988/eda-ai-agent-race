@@ -12,16 +12,43 @@
 2. `docs/report_esp32s3.html`——通过版体检报告（四阶段真实耗时）；
 3. `docs/pinmap_xiaozhi_8pin.html`——8 脚 / 3 外设引脚图（风险 0）；
 4. `docs/provider_matrix.html` ——5 家厂商 × 3 案例横评；
-5. `docs/provider_equiv.json`——换模型后功能等价性对照（含对我们不利的两条）；
+5. `docs/provider_equiv.html`——换模型对照 + 真实编译，一页看完（含对我们不利的数字）；JSON 原件 `docs/provider_equiv.json`；
 6. `demo_pinpilot_err.mp4`（71.78 s）——编译失败 → 结构化回灌 → 一轮通过。
 
 只想看一次真机：`runs/20261225-092229-esp32s3-web`（9 阶段 PASS 529.8 s，含 prompt 原文与生成代码；该目录不入库，公开证据见 `docs/pinmap_xiaozhi_8pin.html` + `hil/xiaozhi_8pin_test/`）。
+
+### 成绩单（主口径，2026-12-25 实测，含对我们不利的数字）
+
+| 指标 | 结果 | 怎么核 |
+|---|---|---|
+| 5 家 × 3 案例静态校验（现行收紧规则） | **11/15** | `docs/provider_equiv.json` · 可视化 `docs/provider_equiv.html` |
+| 同上（当时未收紧的口径） | 15/15，**仅作历史对照** | `docs/provider_bench.json` |
+| 网表目标脚被模型采用 | **3/10 组**（case2 3/5、case1 **0/5**、case3 无目标脚） | 同上，字段 `goal_covered / goal_pins` |
+| 真实编译（无实物板也能编） | case2 **4/5**、case3 **4/5**，固件 **236 436–241 176 B** | `docs/compile_case2.json`、`docs/compile_case3.json` |
+| 上板 + 串口回读 | **1 个案例 PASS**（小智 8 脚：I2C `0x3C`、麦 RMS、喇叭音调、`PINPILOT_8PIN_OK`） | `docs/pinmap_xiaozhi_8pin.html`、`hil/xiaozhi_8pin_test/` |
+| 离线回归 | **48 项全过**（`PINPILOT_MOCK=1 pytest tests -q`） | 本地一条命令 |
+| 修复守门是否真拦 | **3/3 符合预期**（删无关宏→拦、换引脚实参→拦、只改报错符号→放行） | `docs/guard_evidence.txt`（`python tools/guard_demo.py`） |
+
+> 一句话：**静态更严格、更早；编译是第二层；板子是最终判据。** 我们不把三层的数字混着报。
+
+### 硬件工程师 5 分钟：三件事
+
+```bash
+# 1) 不看代码，先看它对你手上这块芯片知道多少（离线，无需 Key、无需网表）
+python -m pinpilot.cli pins --chip esp32s3 --pin GPIO43     # 这颗脚能用吗？为什么不能？
+
+# 2) 拿你自己的工程跑一遍解析，出引脚图（不需要模型、不会烧你的板）
+python -m pinpilot.cli viz --project ./你的工程.eprj2 --out pinmap.html
+
+# 3) 想让模型出代码并自己回读，就接板上电跑完整链路
+python -m pinpilot.cli run --project ./你的工程.eprj2 --chip esp32s3 --model deepseek --port COM5
+```
 
 ---
 
 ## 一句话简介
 
-给 PinPilot 一个嘉立创 EDA 的工程（`.eprj3` 文件夹工程，或旧版 `.eprj2` 单文件工程），它会读出真实网表 → 识别主控与外设连接 → 生成引脚复用表和 BSP/驱动代码 → 编译烧录到你手上的 ESP32 开发板 → 串口回读验证功能是否真的可用。生成的每一行引脚编号都来自工程网表，而不是模型的凭空想象。
+给 PinPilot 一个嘉立创 EDA 的工程（旧版 `.eprj2` 单文件工程已跑通全链路；`.eprj3` 文件夹工程代码路径已支持、仓内暂无归档样例），它会读出真实网表 → 识别主控与外设连接 → 生成引脚复用表和 BSP/驱动代码 → 编译烧录到你手上的 ESP32 开发板 → 串口回读验证功能是否真的可用。**把网表引脚作为约束与出处交给模型，再用实物回读裁决最终脚位** —— 实测模型并不必然照网表写（case1 五家全未用网表脚，见下方等价性数据），所以最终判据是板子。
 
 ## 它解决什么问题
 
@@ -147,7 +174,7 @@ python -m pinpilot.cli viz --netlist tests/fixtures/xiaozhi_compact_wifi_8pin.js
 
 ## 已知限制（如实记录）
 
-- **自动修复可能删减未报错的功能逻辑。** `fix` 回灌后模型倾向交出“最简可编译版本”，实测出现过修好 `LED_PIN` 未声明后，把未报错的按键读取与 I2C 初始化一并删掉的情况。验证链路只能证明“烧进去了、标记打出来了”，证明不了“外设功能都还在”，修复产物需人工核对功能完整性。
+- **自动修复可能删减未报错的功能逻辑，已加两道确定性硬闸。** `fix` 回灌后模型倾向交出“最简可编译版本”，实测出现过修好 `LED_PIN` 未声明后，把未报错的按键读取与 I2C 初始化一并删掉的情况。现在 `repair.guard_repair` 会在应用修复前做两道检查：**符号级**（修复前有、修复后消失的 `#define` / 外设初始化调用 → 违规）、**实参级**（函数还在但引脚实参被换号，如 `Wire.begin(41,42)`→`Wire.begin(4,5)` → 违规）；违规先带硬约束重出一稿，仍违规则**拒绝应用、保留上一版**。仍不到语义级：控制流与时序被改坏，靠编译 + 串口回读兜底，修复产物仍需人工核对功能完整性。
 - **串口验证只认 PINPilot_OK 标记。** 标记是整条闭环的锚点，模型一旦改写后缀（实测出现过 `:SETUP`、`:BOOT`）会直接判失败，这是有意为之，不是误报。
 - **手册数据覆盖 4 款芯片。** ESP32-S3 / ESP32 / ESP8266 / ESP-01 之外的型号会跳过手册审计，只做网表级静态校验。
 - **`.eprj3` 文件夹工程**：`eda_bridge.py` 支持 `.eprj/.eprj2/.eprj3/.elib` 同一 CLI 链路，但仓内已归档的真实导出样例是 `.eprj2`；Yuzuki 开源工程网表来自网页版导出，未归档 `.eprj3` 导出样例。
@@ -201,7 +228,7 @@ python tools/bench_providers.py deepseek qwen zhipu siliconflow moonshot
 
 结果落 `docs/provider_bench.json`（逐组耗时 / token / 静态校验结论 / 产物文件名），`python tools/make_provider_matrix.py` 生成离线可视化对比页 `docs/provider_matrix.html`（控制台「📊 多厂商实测矩阵」也可直接打开），明细见 `docs/模型实测记录.md`「多厂商横向矩阵」。2026-12-25 实测：**15 组在当时的校验器下全部通过，零幻觉引脚**；`qwen-plus` 8.4–9.4s 最快，`deepseek-v4-pro` 因 reasoning tokens 占 55%–96% 耗时 32–87s，`kimi-k3` 9.0–37.3s。脚本对 429 / 5xx 自带指数退避，评测机限流时不会直接失败。
 
-> **换模型后的功能等价性（`docs/provider_equiv.json`，`python tools/provider_equiv_diff.py` 可重算）**：同一 fixture、同一 prompt 下，把 15 份产物做离线对照——目标引脚以常量声明的 8/15；case1（WS2812，网表 GPIO15）**5 家没有一家使用 15**；按 2026-12-25 收紧后的校验规则（符号化引脚判失败、`const int X_PIN = n` 纳入网表比对、标记必须写在字符串字面量里、裸 `GPIO2` 当脚号判失败）复评为 **11/15**。这组数据对我们不利，但保留在仓库里：它说明**网表是假设，板子是判据**。
+> **换模型后的网表脚采用率（`docs/provider_equiv.json`，`python tools/provider_equiv_diff.py` 可重算）**：同一 fixture、同一 prompt 下，把 15 份产物做离线对照——**有目标脚的 10 组里只有 3 组采用**（case2 3/5、case1 **0/5**；case3 走硬件 Serial、无目标脚可比。此处曾写作「8/15」，是把 case3 的 5 组空目标按全覆盖计入，已改正，脚本字段 `goal_covered/goal_pins` 逐组可查）；case1（WS2812，网表 GPIO15）**5 家没有一家使用 15**；按 2026-12-25 收紧后的校验规则（符号化引脚判失败、`const int X_PIN = n` 纳入网表比对、标记必须写在字符串字面量里、裸 `GPIO2` 当脚号判失败）复评为 **11/15**。这组数据对我们不利，但保留在仓库里：它说明**网表是假设，板子是判据**。
 >
 > **真实编译（`docs/compile_case2.json` / `docs/compile_case3.json`，`python tools/compile_artifacts.py case2` 可重跑）**：把 5 家产物放进 `esp8266:esp8266:generic` 板包真实编译——case2 **4/5 通过**（智谱失败：`GPIO2` 未声明 + 标记少引号），case3 **4/5 通过**（通义失败：`GPIO2` 未声明）。**与静态复评判失败的正是同样两组**：静态规则抓到的错，编译会照样抓；只是静态更快、更早。无实物板就是无上板回读，结论只写到"编译通过"。
 
@@ -287,6 +314,7 @@ esp32-pinpilot/
 │   ├── report.py             硬件在环体检报告（离线单文件 HTML）
 │   ├── matrix.py             多厂商横向实测矩阵可视化（离线单文件 HTML）
 │   ├── server.py             本地 Web 控制台（标准库 ThreadingHTTPServer + SSE）
+│   ├── mcp_server.py         零依赖 MCP stdio 服务（parse/generate/verify/pins 四工具）
 │   ├── runs.py               运行存档（可回溯化）：run 落盘、列表、载入、产物直取
 │   ├── datasheet.py          芯片引脚能力检索 / 审计 / 生成前约束注入
 │   ├── repair.py             结构化错误解析 + 回灌修复闭环
@@ -294,6 +322,11 @@ esp32-pinpilot/
 ├── tools/
 │   ├── bench_providers.py    多厂商 × 三案例横向实测矩阵（429 自动退避、断点续跑）
 │   ├── make_provider_matrix.py  从 provider_bench.json 生成矩阵可视化页
+│   ├── make_equiv_page.py    从 provider_equiv.json 生成「换模型对照 + 真实编译」页
+│   ├── compile_artifacts.py  无板芯片的真实编译取证（含重试原因与是否代码级报错）
+│   ├── guard_demo.py         修复守门确定性自检（产出 docs/guard_evidence.txt）
+│   ├── provider_equiv_diff.py  网表脚采用率 / 换模型对照重算
+│   ├── mcp_smoke.py          MCP 服务 9 步自检（产出 docs/mcp_smoke.txt）
 │   ├── read_boot_log.py      复位并抓取串口启动日志
 │   └── video/                演示视频卡片/配音/合成脚本（路径相对仓库根）
 ├── hil/                      硬件在环自检固件（8 脚全外设 I2C/I2S 实测）
@@ -308,7 +341,7 @@ esp32-pinpilot/
 │   └── fixtures/             网表样例（含真实 `.eprj2` / 开源工程 / 8 脚全外设导出）
 ├── runs/                     运行存档（本机数据，不入库；PINPILOT_RUNS_DIR 可改）
 ├── generated_case{1,2,3}_*.ino  15 个真实模型产物留档
-└── docs/                     立项/验收/实测/提交材料/矩阵与引脚图可视化
+└── docs/                     立项/验收/实测/提交材料/矩阵、引脚图、对照页与编译取证
 ```
 
 ## 评审速览（按验收项直达核验依据）

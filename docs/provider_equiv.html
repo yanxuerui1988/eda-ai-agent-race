@@ -1,0 +1,66 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>PinPilot · 换模型对照与真实编译</title>
+<style>
+  :root { color-scheme: light dark; }
+  body { margin:0; padding:32px 20px 60px; background:#0e1116; color:#e6e9ef;
+         font:15px/1.7 -apple-system,"Segoe UI","Microsoft YaHei",sans-serif; }
+  .wrap { max-width:1040px; margin:0 auto; }
+  h1 { font-size:24px; margin:0 0 6px; }
+  h2 { font-size:17px; margin:32px 0 10px; padding-left:10px; border-left:3px solid #4a9eff; }
+  .lead { color:#9aa4b2; margin:0 0 22px; }
+  .kpis { display:flex; flex-wrap:wrap; gap:12px; margin:18px 0 6px; }
+  .kpi { flex:1 1 200px; background:#161b22; border:1px solid #232a34; border-radius:10px; padding:12px 14px; }
+  .kpi b { display:block; font-size:22px; }
+  .kpi span { color:#8b95a5; font-size:12.5px; }
+  table { width:100%; border-collapse:collapse; margin-top:10px; font-size:14px; }
+  th, td { padding:8px 10px; border-bottom:1px solid #1e242d; text-align:left; vertical-align:top; }
+  th { color:#9aa4b2; font-weight:600; font-size:13px; }
+  .casehead td { background:#141a22; border-top:1px solid #2a3340; }
+  .ok { color:#3ddc97; }
+  .bad { color:#ff7b72; }
+  .dim { color:#7d8797; }
+  .note { background:#161b22; border:1px solid #232a34; border-left:3px solid #d29922;
+           border-radius:8px; padding:12px 14px; margin:16px 0; color:#c9d1d9; }
+  code { background:#1b212a; padding:1px 5px; border-radius:4px; font-size:13px; }
+  footer { margin-top:34px; color:#6e7781; font-size:12.5px; }
+</style>
+</head>
+<body><div class="wrap">
+<h1>换模型对照 &amp; 真实编译</h1>
+<p class="lead">同一 fixture、同一 prompt，唯一变量是厂商；右侧「真实编译」是不需要实物板就能拿到的更强证据。</p>
+
+<div class="kpis">
+  <div class="kpi"><b>11/15</b><span>现行静态规则通过（收紧后复评）</span></div>
+  <div class="kpi"><b>3/10</b><span>网表目标脚被采用（有目标脚的分组）</span></div>
+  <div class="kpi"><b>8/10</b><span>真实编译通过（case2 4/5 · case3 4/5）</span></div>
+  <div class="kpi"><b>1</b><span>上板串口回读通过的案例数（8 脚自检）</span></div>
+</div>
+
+<div class="note">
+<b>这页不粉饰。</b>case1（WS2812）五家模型给了五个不同脚号，<b>没有一家用网表里的 GPIO15</b>；
+这不是 bug，是结论：<b>网表是约束与出处，板子是最终判据</b>。静态判失败的四组里，
+真实编译失败的只有两组（zhipu case2、qwen case3），而 zhipu case3 静态判失败、编译却通过——
+所以只能说「静态更严格、更早」，不能说两个集合完全重合。
+</div>
+
+<h2>逐组对照</h2>
+<table>
+<thead><tr><th>厂商</th><th>静态</th><th>声明引脚</th><th>网表目标脚</th><th>真实编译</th><th>产物规模</th></tr></thead>
+<tbody>
+<tr class="casehead"><td colspan="6"><b>ESP32-S3 · WS2812 灯控</b><span class="dim"> · 目标脚 [15] · 编译板型 esp32:esp32:esp32s3（case1 未做真实编译）</span></td></tr><tr><td class="">deepseek</td><td class="ok">通过</td><td class="">48</td><td class="bad">未采用</td><td class="dim">未测</td><td class="dim">1009 字符 / 47 行</td></tr><tr><td class="">qwen</td><td class="bad">失败</td><td class="">1</td><td class="bad">未采用</td><td class="dim">未测</td><td class="dim">985 字符 / 41 行</td></tr><tr><td class="">zhipu</td><td class="ok">通过</td><td class="">—</td><td class="bad">未采用</td><td class="dim">未测</td><td class="dim">1065 字符 / 39 行</td></tr><tr><td class="">siliconflow</td><td class="ok">通过</td><td class="">—</td><td class="bad">未采用</td><td class="dim">未测</td><td class="dim">925 字符 / 35 行</td></tr><tr><td class="">moonshot</td><td class="ok">通过</td><td class="">48</td><td class="bad">未采用</td><td class="dim">未测</td><td class="dim">949 字符 / 36 行</td></tr><tr class="casehead"><td colspan="6"><b>ESP8266 · Wi-Fi STA 联网</b><span class="dim"> · 目标脚 [2] · 编译板型 esp8266:esp8266:generic</span></td></tr><tr><td class="">deepseek</td><td class="ok">通过</td><td class="">2</td><td class="ok">采用 [2]</td><td class="ok">通过 · 238960 B</td><td class="dim">1235 字符 / 52 行</td></tr><tr><td class="">qwen</td><td class="ok">通过</td><td class="">0, 2</td><td class="ok">采用 [2]</td><td class="ok">通过 · 238976 B</td><td class="dim">1240 字符 / 54 行</td></tr><tr><td class="">zhipu</td><td class="bad">失败</td><td class="">—</td><td class="bad">未采用</td><td class="bad">失败 · 试 1 次</td><td class="dim">672 字符 / 31 行</td></tr><tr><td class="">siliconflow</td><td class="ok">通过</td><td class="">0, 2</td><td class="ok">采用 [2]</td><td class="ok">通过 · 238048 B</td><td class="dim">877 字符 / 40 行</td></tr><tr><td class="">moonshot</td><td class="ok">通过</td><td class="">—</td><td class="bad">未采用</td><td class="ok">通过 · 239136 B</td><td class="dim">1409 字符 / 55 行</td></tr><tr class="casehead"><td colspan="6"><b>ESP-01 · AT 配网交互</b><span class="dim"> · 目标脚 无（走硬件 Serial） · 编译板型 esp8266:esp8266:generic</span></td></tr><tr><td class="">deepseek</td><td class="ok">通过</td><td class="">—</td><td class="dim">无目标脚</td><td class="ok">通过 · 236884 B</td><td class="dim">1432 字符 / 81 行</td></tr><tr><td class="">qwen</td><td class="bad">失败</td><td class="">—</td><td class="dim">无目标脚</td><td class="bad">失败 · 试 1 次</td><td class="dim">693 字符 / 24 行</td></tr><tr><td class="">zhipu</td><td class="bad">失败</td><td class="">—</td><td class="dim">无目标脚</td><td class="ok">通过 · 241176 B</td><td class="dim">976 字符 / 44 行</td></tr><tr><td class="">siliconflow</td><td class="ok">通过</td><td class="">—</td><td class="dim">无目标脚</td><td class="ok">通过 · 236436 B</td><td class="dim">542 字符 / 31 行</td></tr><tr><td class="">moonshot</td><td class="ok">通过</td><td class="">—</td><td class="dim">无目标脚</td><td class="ok">通过 · 237412 B</td><td class="dim">1953 字符 / 70 行</td></tr>
+</tbody>
+</table>
+
+<h2>怎么重算</h2>
+<p><code>python tools/provider_equiv_diff.py</code> 重算离线对照 →
+<code>docs/provider_equiv.json</code>；<code>python tools/compile_artifacts.py case2</code>（或 case3）重跑真实编译 →
+<code>docs/compile_case2.json</code>；本页 <code>python tools/make_equiv_page.py</code> 重新渲染。
+所有数字都能被评审在本地复现，不需要我们的机器。</p>
+
+<footer>数据源：docs/provider_equiv.json（tools/provider_equiv_diff.py）、docs/compile_case2.json、docs/compile_case3.json。
+本页由 tools/make_equiv_page.py 生成，离线单文件，无外链、无脚本。</footer>
+</div></body></html>

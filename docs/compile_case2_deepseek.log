@@ -1,12 +1,12 @@
-. Variables and constants in RAM (global, static), used 28268 / 80192 bytes (35%)
-║   SEGMENT  BYTES    DESCRIPTION
-╠══ DATA     1504     initialized variables
-╠══ RODATA   988      constants       
-╚══ BSS      25776    zeroed variables
-. Instruction RAM (IRAM_ATTR, ICACHE_RAM_ATTR), used 60267 / 65536 bytes (91%)
-║   SEGMENT  BYTES    DESCRIPTION
-╠══ ICACHE   32768    reserved space for flash instruction cache
-╚══ IRAM     27499    code in IRAM    
-. Code in flash (default, ICACHE_FLASH_ATTR), used 238960 / 1048576 bytes (22%)
-║   SEGMENT  BYTES    DESCRIPTION
-╚══ IROM     238960   code in flash   
+Traceback (most recent call last):
+  File "D:\Arduino\cli-data\packages\esp8266\hardware\esp8266\3.1.2/tools/elf2bin.py", line 256, in <module>
+    sys.exit(main())
+  File "D:\Arduino\cli-data\packages\esp8266\hardware\esp8266\3.1.2/tools/elf2bin.py", line 237, in main
+    to_addr=4096
+  File "D:\Arduino\cli-data\packages\esp8266\hardware\esp8266\3.1.2/tools/elf2bin.py", line 232, in wrapper
+    write_bin(out=out, args=args, **kwargs)
+  File "D:\Arduino\cli-data\packages\esp8266\hardware\esp8266\3.1.2/tools/elf2bin.py", line 114, in write_bin
+    [size, addr] = get_segment_size_addr(elf, segment, args.path)
+  File "D:\Arduino\cli-data\packages\esp8266\hardware\esp8266\3.1.2/tools/elf2bin.py", line 79, in get_segment_size_addr
+    f'Unable to find size and start point in file "{elf}" for "{segment}"'
+__main__.Elf2BinException: Unable to find size and start point in file "D:\Arduino\cli-data\packages\esp8266\hardware\esp8266\3.1.2/bootloaders/eboot/eboot.elf" for ".rodata"
