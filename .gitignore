@@ -64,3 +64,6 @@ docs/项目报告书.md
 
 # 本地编译抓屏临时文件
 .tmp_case*_compile.txt
+# 推送/抓屏等本地临时日志（避免被 git add -A 卷进提交）
+.tmp_*.log
+.tmp_*.txt
