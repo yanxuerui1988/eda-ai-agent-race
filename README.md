@@ -22,7 +22,7 @@ PinPilot 把**工程网表作为 AI 上下文**，把**实物板作为验证终�
 
 - ✅ 实质接入嘉立创 EDA CLI / 工程文件，导出并解析原生 Protel2 网表（非预设假结果；已用真实工程跑通导出）
 - ✅ 从网表识别主控芯片与外设连接，自动生成 `pinmux.csv` 引脚复用表
-- ✅ 接入大模型（DeepSeek / MiniMax / Claude / 通义等）生成 BSP 初始化与外设驱动代码
+- ✅ 接入大模型（DeepSeek / 通义千问 / 智谱 / 硅基流动 已实测通过；MiniMax / Claude / Kimi 已注册）生成 BSP 初始化与外设驱动代码
 - ✅ 编译 + 烧录 + 串口回读，硬件在环验证（HIL）
 - ✅ 失败时把错误回灌模型自动改版重验（Workflow 闭环）
 - ✅ 同套 Workflow 覆盖 ESP32-S3 / ESP32 / ESP8266 / ESP-01 四种芯片
@@ -158,16 +158,28 @@ python tests/test_case1_esp32s3_gpio.py
 
 ## 模型兼容性
 
-同一作品版本、同一组测试样例，横向实测多家厂商。实测通过的厂商越多，兼容性加分越多。
+同一作品版本、同一组测试样例（Case1 ESP32-S3 / Case2 ESP8266 / Case3 ESP-01），横向实测多家厂商。实测通过的厂商越多，兼容性加分越多。
 
-| 厂商 | 模型 | 状态 | 运行命令示例 |
+| 厂商 | 模型（版本） | 状态 | 运行命令 |
 |---|---|---|---|
-| DeepSeek | deepseek-v4-pro | ✅ 已实测（Case1 ESP32-S3 网表 fixture，静态校验通过；家里机、办公机两次真实复测，办公机用量 292/3481/3773；可用 `DEEPSEEK_MODEL` 切换 deepseek-flash） | `--model deepseek` |
-| MiniMax | MiniMax-Text-01 | 待测 | `--model minimax` |
-| Anthropic | Claude | 待测 | `--model claude` |
-| 阿里 | 通义千问（`qwen-plus` / `qwen-flash`，`DASHSCOPE_MODEL` 可覆盖） | ✅ 已实测三案例 `qwen-flash`：Case1 418、Case2 765、Case3 828 tokens，静态校验均通过；Case1 已板端闭环。`qwen-plus` 连通正常。`sk-e8a1…3d34` 经核验为 DeepSeek 官方 Key（非通义），不写入 `DASHSCOPE_API_KEY` | `--model qwen` |
+| DeepSeek | `deepseek-v4-pro` | ✅ 已实测，三案例静态校验全 PASS | `--model deepseek` |
+| 阿里百炼 | `qwen-plus`（`qwen-flash` 亦通） | ✅ 已实测，三案例全 PASS；Case1 已板端闭环 | `--model qwen` |
+| 智谱 | `glm-4-flash` | ✅ 已实测，三案例全 PASS | `--model zhipu` |
+| 硅基流动 | `Qwen/Qwen2.5-7B-Instruct` | ✅ 已实测，三案例全 PASS | `--model siliconflow` |
+| 月之暗面 | `kimi-k3` | ⚠️ 已接入，账号余额为 0 触发 429，首充后可补测 | `--model moonshot` |
+| MiniMax | `MiniMax-Text-01` | 待测（已注册，无 Key） | `--model minimax` |
+| Anthropic | Claude | 待测（已注册，无 Key） | `--model claude` |
 
-> 实测记录见 `docs/模型实测记录.md`。模型名可经环境变量覆盖：`DEEPSEEK_MODEL` / `DASHSCOPE_MODEL`；通义端点可经 `DASHSCOPE_BASE_URL` 覆盖。
+**一条命令复现四家 × 三案例矩阵**：
+
+```bash
+python tools/bench_providers.py deepseek qwen zhipu siliconflow
+```
+
+结果落 `docs/provider_bench.json`（逐组耗时 / token / 静态校验结论 / 产物文件名），明细见 `docs/模型实测记录.md`「多厂商横向矩阵」。2026-12-25 实测：**12 组全部通过，零幻觉引脚**；`qwen-plus` 8.4–9.4s 最快，`deepseek-v4-pro` 因 reasoning tokens 占 55%–96% 耗时 32–87s。
+
+> 接入新厂商无需改生成/校验逻辑：`pinpilot/llm.py` 的 `OpenAICompatibleProvider` 声明 `name` / `base_url` / `model`（及可选 `base_env` / `model_env`）五个类属性即可，Key 默认读 `<NAME>_API_KEY`。
+> 模型名与端点可经环境变量覆盖：`DEEPSEEK_MODEL` / `DASHSCOPE_MODEL` / `DASHSCOPE_BASE_URL` / `ZHIPU_MODEL` / `SILICONFLOW_MODEL` / `MOONSHOT_MODEL`。
 
 ## 演示视频
 

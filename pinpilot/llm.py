@@ -158,7 +158,8 @@ class MoonshotProvider(OpenAICompatibleProvider):
     base_url = "https://api.moonshot.cn/v1"
     base_env = "MOONSHOT_BASE_URL"
     key_env = "MOONSHOT_API_KEY"
-    model = "moonshot-v1-8k"
+    # 2026-12 实测：moonshot-v1-8k 已下线，控制台仅余 kimi-k3 / kimi-k3.1-pro
+    model = "kimi-k3"
     model_env = "MOONSHOT_MODEL"
 
 

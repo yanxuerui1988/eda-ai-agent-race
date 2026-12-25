@@ -1,0 +1,229 @@
+{
+  "zhipu": {
+    "case1": {
+      "model": "glm-4-flash",
+      "chip": "esp32s3",
+      "ok": true,
+      "errors": [],
+      "usage": {
+        "completion_tokens": 366,
+        "prompt_tokens": 2193,
+        "total_tokens": 2559
+      },
+      "seconds": 12.4,
+      "chars": 1065,
+      "artifact": "generated_case1_zhipu.ino"
+    },
+    "case2": {
+      "model": "glm-4-flash",
+      "chip": "esp8266",
+      "ok": true,
+      "errors": [],
+      "usage": {
+        "completion_tokens": 234,
+        "prompt_tokens": 974,
+        "total_tokens": 1208
+      },
+      "seconds": 9.4,
+      "chars": 672,
+      "artifact": "generated_case2_zhipu.ino"
+    },
+    "case3": {
+      "model": "glm-4-flash",
+      "chip": "esp01",
+      "ok": true,
+      "errors": [],
+      "usage": {
+        "completion_tokens": 363,
+        "prompt_tokens": 956,
+        "total_tokens": 1319
+      },
+      "seconds": 10.4,
+      "chars": 976,
+      "artifact": "generated_case3_zhipu.ino"
+    }
+  },
+  "siliconflow": {
+    "case1": {
+      "model": "Qwen/Qwen2.5-7B-Instruct",
+      "chip": "esp32s3",
+      "ok": true,
+      "errors": [],
+      "usage": {
+        "prompt_tokens": 2519,
+        "completion_tokens": 342,
+        "total_tokens": 2861,
+        "prompt_tokens_details": {
+          "cached_tokens": 0
+        },
+        "prompt_cache_hit_tokens": 0,
+        "prompt_cache_miss_tokens": 2519
+      },
+      "seconds": 27.4,
+      "chars": 925,
+      "artifact": "generated_case1_siliconflow.ino"
+    },
+    "case2": {
+      "model": "Qwen/Qwen2.5-7B-Instruct",
+      "chip": "esp8266",
+      "ok": true,
+      "errors": [],
+      "usage": {
+        "prompt_tokens": 1045,
+        "completion_tokens": 289,
+        "total_tokens": 1334,
+        "prompt_tokens_details": {
+          "cached_tokens": 32
+        },
+        "prompt_cache_hit_tokens": 32,
+        "prompt_cache_miss_tokens": 1013
+      },
+      "seconds": 19.5,
+      "chars": 877,
+      "artifact": "generated_case2_siliconflow.ino"
+    },
+    "case3": {
+      "model": "Qwen/Qwen2.5-7B-Instruct",
+      "chip": "esp01",
+      "ok": true,
+      "errors": [],
+      "usage": {
+        "prompt_tokens": 1026,
+        "completion_tokens": 213,
+        "total_tokens": 1239,
+        "prompt_tokens_details": {
+          "cached_tokens": 0
+        },
+        "prompt_cache_hit_tokens": 0,
+        "prompt_cache_miss_tokens": 1026
+      },
+      "seconds": 13.6,
+      "chars": 542,
+      "artifact": "generated_case3_siliconflow.ino"
+    }
+  },
+  "deepseek": {
+    "case1": {
+      "model": "deepseek-v4-pro",
+      "chip": "esp32s3",
+      "ok": true,
+      "errors": [],
+      "usage": {
+        "prompt_tokens": 2313,
+        "completion_tokens": 3683,
+        "total_tokens": 5996,
+        "prompt_tokens_details": {
+          "cached_tokens": 384
+        },
+        "completion_tokens_details": {
+          "reasoning_tokens": 3298,
+          "safety_tokens": 0
+        },
+        "prompt_cache_hit_tokens": 384,
+        "prompt_cache_miss_tokens": 1929
+      },
+      "seconds": 32.1,
+      "chars": 1009,
+      "artifact": "generated_case1_deepseek.ino"
+    },
+    "case2": {
+      "model": "deepseek-v4-pro",
+      "chip": "esp8266",
+      "ok": true,
+      "errors": [],
+      "usage": {
+        "prompt_tokens": 1074,
+        "completion_tokens": 7496,
+        "total_tokens": 8570,
+        "prompt_tokens_details": {
+          "cached_tokens": 0
+        },
+        "completion_tokens_details": {
+          "reasoning_tokens": 7057,
+          "safety_tokens": 0
+        },
+        "prompt_cache_hit_tokens": 0,
+        "prompt_cache_miss_tokens": 1074
+      },
+      "seconds": 65.6,
+      "chars": 1235,
+      "artifact": "generated_case2_deepseek.ino"
+    },
+    "case3": {
+      "model": "deepseek-v4-pro",
+      "chip": "esp01",
+      "ok": true,
+      "errors": [],
+      "usage": {
+        "prompt_tokens": 1044,
+        "completion_tokens": 10725,
+        "total_tokens": 11769,
+        "prompt_tokens_details": {
+          "cached_tokens": 0
+        },
+        "completion_tokens_details": {
+          "reasoning_tokens": 10255,
+          "safety_tokens": 0
+        },
+        "prompt_cache_hit_tokens": 0,
+        "prompt_cache_miss_tokens": 1044
+      },
+      "seconds": 87.0,
+      "chars": 1432,
+      "artifact": "generated_case3_deepseek.ino"
+    }
+  },
+  "qwen": {
+    "case1": {
+      "model": "qwen-plus",
+      "chip": "esp32s3",
+      "ok": true,
+      "errors": [],
+      "usage": {
+        "prompt_tokens": 2519,
+        "total_tokens": 2918,
+        "completion_tokens": 399,
+        "prompt_tokens_details": {
+          "cached_tokens": 0
+        }
+      },
+      "seconds": 9.4,
+      "chars": 985,
+      "artifact": "generated_case1_qwen.ino"
+    },
+    "case2": {
+      "model": "qwen-plus",
+      "chip": "esp8266",
+      "ok": true,
+      "errors": [],
+      "usage": {
+        "prompt_tokens": 1045,
+        "total_tokens": 1451,
+        "completion_tokens": 406,
+        "prompt_tokens_details": {
+          "cached_tokens": 0
+        }
+      },
+      "seconds": 9.3,
+      "chars": 1240,
+      "artifact": "generated_case2_qwen.ino"
+    },
+    "case3": {
+      "model": "qwen-plus",
+      "chip": "esp01",
+      "ok": true,
+      "errors": [],
+      "usage": {
+        "prompt_tokens": 1026,
+        "total_tokens": 1391,
+        "completion_tokens": 365,
+        "prompt_tokens_details": {
+          "cached_tokens": 0
+        }
+      },
+      "seconds": 8.4,
+      "chars": 693,
+      "artifact": "generated_case3_qwen.ino"
+    }
+  }
+}
