@@ -27,7 +27,7 @@
 | 网表目标脚被模型采用 | **3/10 组**（case2 3/5、case1 **0/5**、case3 无目标脚） | 同上，字段 `goal_covered / goal_pins` |
 | 真实编译（无实物板也能编） | case2 **4/5**、case3 **4/5**，固件 **236 436–241 176 B** | `docs/compile_case2.json`、`docs/compile_case3.json` |
 | 上板 + 串口回读 | **1 个案例 PASS**（小智 8 脚：I2C `0x3C`、麦 RMS、喇叭音调、`PINPILOT_8PIN_OK`） | `docs/pinmap_xiaozhi_8pin.html`、`hil/xiaozhi_8pin_test/` |
-| 离线回归 | **48 项全过**（`PINPILOT_MOCK=1 pytest tests -q`） | 本地一条命令 |
+| 离线回归 | **87 项全过**（`PINPILOT_MOCK=1 pytest tests -q`） | 本地一条命令 |
 | 修复守门是否真拦 | **3/3 符合预期**（删无关宏→拦、换引脚实参→拦、只改报错符号→放行） | `docs/guard_evidence.txt`（`python tools/guard_demo.py`） |
 
 > 一句话：**静态更严格、更早；编译是第二层；板子是最终判据。** 我们不把三层的数字混着报。
@@ -74,6 +74,7 @@ PinPilot 把**工程网表作为 AI 上下文**，把**实物板作为验证终�
 - ✅ 结构化错误回灌：验证不通过时不把整段日志甩给模型，而是拆成「错误类别 + 文件:行:列 + 报错原文 + 出错那行源码」再回灌，只让它修这些错；修复后重验，直到通过或到轮数上限
 - ✅ **MCP 工具服务（工具生态）**：`python -m pinpilot.mcp_server` 起一个 MCP（Model Context Protocol）stdio 服务，把 `parse / generate / verify / pins` 四个能力暴露给任意支持 MCP 的 AI 客户端（Claude Desktop、Cursor、各类 Agent 宿主），**零第三方依赖**（自实现换行分隔 JSON-RPC 2.0）；自检 `python tools/mcp_smoke.py` 9 步全通过，记录 `docs/mcp_smoke.txt`
 - ✅ **修复守门（两层）**：回灌稿还要过确定性检查——抽出修复前后的 `#define`、外设初始化调用（`pinMode / Wire.begin / SPI.begin / Serial*.begin / ledc* / WiFi.begin`）**及其引脚实参**，两类都判违规：① 删掉与报错无关的符号；② 函数还在但引脚实参被换号（`Wire.begin(41,42)` → `Wire.begin(4,5)`，编译能过、硬件静默失效）。违规模一次、带硬约束重出一稿，仍违规则拒绝应用、保留上一版（宁可继续失败，也不交付少一截的固件）。不到语义级：逻辑/时序被改坏仍靠编译 + 串口回读兜底
+- ✅ **静态规则库 34 条（编号可查、逐条单测）**：`pinpilot/rules.py` 把静态校验收成一张表——**代码约定 C01–C19**（符号化引脚宏、`pinMode(GPIO2…)`、混用 ESP-IDF API、对 UART0 脚做 GPIO、仅输入脚当输出/PWM、`analogRead` 无 ADC 脚、打印标记前 `Serial.begin`/`delay`/延时超串口窗口、两宏同脚、宏重定义…）、**网表/手册 N01–N14**（不存在的脚、Flash/PSRAM 保留脚、UART0 固定脚被占、仅输入当输出、需要采样却无 ADC、strapping、模组差异、网表同脚重复、I2C SDA=SCL、UART TX=RX、ADC2+Wi-Fi 互斥…）、**交叉 X01**（网表外设脚没在生成代码里出现——case1 五家都没用 GPIO15 就是它抓的）。`error` 19 条阻断、`warn` 15 条只提示，编号与依据全表见 `docs/规则库.md`（`python tools/make_rules_doc.py` 从代码生成，不手写）
 
 ## 整体架构
 
@@ -313,6 +314,7 @@ esp32-pinpilot/
 │   ├── llm.py                7 家多模型适配层
 │   ├── codegen.py            BSP/驱动代码生成（注入外设型号与手册约束）
 │   ├── verifier.py           静态/编译/烧录/串口四阶段验证
+│   ├── rules.py              静态规则库 34 条（C01–C19 代码约定 / N01–N14 网表手册 / X01 交叉，逐条可单测）
 │   ├── viz.py                引脚映射可视化（离线单文件 HTML，网表级风险联查）
 │   ├── report.py             硬件在环体检报告（离线单文件 HTML）
 │   ├── matrix.py             多厂商横向实测矩阵可视化（离线单文件 HTML）
@@ -330,6 +332,7 @@ esp32-pinpilot/
 │   ├── guard_demo.py         修复守门确定性自检（产出 docs/guard_evidence.txt）
 │   ├── provider_equiv_diff.py  网表脚采用率 / 换模型对照重算
 │   ├── mcp_smoke.py          MCP 服务 9 步自检（产出 docs/mcp_smoke.txt）
+│   ├── make_rules_doc.py     从 pinpilot/rules.py 生成 docs/规则库.md（不手写，防漂移）
 │   ├── read_boot_log.py      复位并抓取串口启动日志
 │   └── video/                演示视频卡片/配音/合成脚本（路径相对仓库根）
 ├── hil/                      硬件在环自检固件（8 脚全外设 I2C/I2S 实测）
@@ -341,6 +344,7 @@ esp32-pinpilot/
 │   ├── test_viz_detect_issues.py
 │   ├── test_provider_matrix.py
 │   ├── test_server_api.py
+│   ├── test_rules_library.py  规则库 34 条逐条正例（error 必拦 / warn 不阻断）
 │   └── fixtures/             网表样例（含真实 `.eprj2` / 开源工程 / 8 脚全外设导出）
 ├── runs/                     运行存档（本机数据，不入库；PINPILOT_RUNS_DIR 可改）
 ├── generated_case{1,2,3}_*.ino  15 个真实模型产物留档
@@ -351,7 +355,8 @@ esp32-pinpilot/
 
 | 想核验什么 | 直接看 / 直接跑 |
 |---|---|
-| 离线回归（无需 Key / 板子） | `PINPILOT_MOCK=1 python -m pytest tests -q`（条数以现跑为准；2026-12-25 收口 48 passed） |
+| 离线回归（无需 Key / 板子） | `PINPILOT_MOCK=1 python -m pytest tests -q`（条数以现跑为准；2026-12-25 规则库落地后 87 passed） |
+| 静态规则库（34 条：error 19 / warn 15） | `docs/规则库.md`、`pinpilot/rules.py`、`tests/test_rules_library.py`（每条规则至少一个正例） |
 | 真实 EDA 网表接入 | `tests/fixtures/quickstart_netlist.protel2.net`（`.eprj2` CLI 导出）、`tests/fixtures/yuzuki_esp32s3.net`（真实开源工程） |
 | 5 家 × 3 案例横评 | `docs/provider_matrix.html`、`docs/provider_bench.json`、`python tools/bench_providers.py deepseek qwen zhipu siliconflow moonshot` |
 | 换模型后功能等价性（含 11/15 复评） | `docs/provider_equiv.json`、`python tools/provider_equiv_diff.py` |
