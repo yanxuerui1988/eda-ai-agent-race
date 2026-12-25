@@ -157,28 +157,46 @@ def parse_stage_logs(stages: List[Dict[str, Any]]) -> List[DiagError]:
 
 # 只守"删了就少功能"的东西：#define 引脚/常量名 + 外设与总线初始化调用。
 _GUARD_DEFINE_RE = re.compile(r"^\s*#define\s+([A-Za-z_]\w*)", re.M)
-_GUARD_CALL_RE = re.compile(
+
+# 带实参的外设初始化：Wire.begin(41, 42) / pinMode(LED_PIN, OUTPUT) / Serial.begin(115200)
+# 只比对"函数名还在不在"会被绕过——引脚参数从 41,42 改成 4,5，编译照样通过，
+# 但硬件连的是 41/42，功能静默失效。所以再守一层实参。
+_GUARD_CALL_ARGS_RE = re.compile(
     r"\b(pinMode|digitalWrite|digitalRead|analogRead|analogWrite|tone|noTone"
     r"|Wire\.begin\w*|SPI\.begin|Serial\w*\.begin|ledcSetup|ledcAttach\w*"
-    r"|WiFi\.begin)\s*\("
+    r"|WiFi\.begin)\s*\(([^()]*)\)"
 )
+_ARG_SPLIT_RE = re.compile(r"\s*,\s*")
+
+
+def _norm_args(raw: str) -> List[str]:
+    """把实参串规整成列表：去空白、去空项、小写化便于比对。"""
+    parts = [p.strip() for p in _ARG_SPLIT_RE.split((raw or "").strip())]
+    return [p for p in parts if p]
 
 
 def extract_guard_symbols(code: str) -> Dict[str, set]:
-    """抽出修复前后都必须存在的符号集合（defines / 外设初始化调用）。"""
+    """抽出修复前后都必须存在的符号集合（defines / 外设调用名 / 调用+实参）。"""
     text = code or ""
+    sigs = set()
+    for fn, raw in _GUARD_CALL_ARGS_RE.findall(text):
+        sigs.add(f"{fn}({', '.join(_norm_args(raw))})")
     return {
         "defines": set(_GUARD_DEFINE_RE.findall(text)),
-        "calls": set(_GUARD_CALL_RE.findall(text)),
+        # calls 只留函数名，用于"整个调用被删掉"的判定
+        "calls": {s.split("(", 1)[0] for s in sigs},
+        "callsigs": sigs,
     }
 
 
 def guard_repair(before: str, after: str,
                  diags: Optional[List[DiagError]] = None) -> Dict[str, Any]:
-    """检查修复稿是否删掉了与报错无关的外设符号。
+    """检查修复稿是否删掉/改坏了与报错无关的外设符号。
 
-    返回 {ok, lost:[...], kept, total}；lost 为空才算可以应用。
-    报错本身指向的符号允许删改（那是正当修复），其余一律不许动。
+    两层判定，返回 {ok, lost:[...], kept, total}，lost 为空才算可以应用：
+      1. 符号级：``#define`` 名、外设调用整个消失；
+      2. 实参级：函数还在，但原本的实参组合一个都不剩（引脚被悄悄换号）。
+    报错本身指向的符号/实参允许改（那是正当修复），其余一律不许动。
     """
     b = extract_guard_symbols(before)
     a = extract_guard_symbols(after)
@@ -190,11 +208,31 @@ def guard_repair(before: str, after: str,
             if sym and sym in allowed_text:
                 continue
             lost.append(f"{kind}:{sym}")
+
+    # 实参级：函数名仍在、但本函数此前的实参组合全丢
+    lost_funcs = {item.split(":", 1)[1] for item in lost if item.startswith("calls:")}
+    orphan: Dict[str, List[str]] = {}
+    for sig in sorted(b["callsigs"] - a["callsigs"]):
+        fn = sig.split("(", 1)[0]
+        if fn in lost_funcs:
+            continue                      # 整个调用都没了，上面已记
+        if fn not in a["calls"]:
+            continue                      # 修复稿里该函数彻底不用了，同上由符号级兜
+        args = [x for x in _norm_args(sig[len(fn) + 1:-1])]
+        # 只放行"报错确实指着这条调用的实参"的改法：实参里出现报错提到的符号；
+        # 无实参的调用才退回按函数名放行（否则一条 pinMode 报错会连坐所有 pinMode）
+        if (any(x in allowed_text for x in args) if args else (fn in allowed_text)):
+            continue
+        orphan.setdefault(fn, []).append(sig)
+    for fn, sigs in sorted(orphan.items()):
+        lost.append(f"args:{'|'.join(sigs)}")
+
+    kinds = ("defines", "calls", "callsigs")
     return {
         "ok": not lost,
         "lost": lost,
-        "kept": {k: len(b[k] & a[k]) for k in ("defines", "calls")},
-        "total": {k: len(b[k]) for k in ("defines", "calls")},
+        "kept": {k: len(b[k] & a[k]) for k in kinds},
+        "total": {k: len(b[k]) for k in kinds},
     }
 
 
