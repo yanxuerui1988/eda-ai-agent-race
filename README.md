@@ -289,8 +289,20 @@ esp32-pinpilot/
 │   └── fixtures/             网表样例（含真实 `.eprj2` / 开源工程 / 8 脚全外设导出）
 ├── runs/                     运行存档（本机数据，不入库；PINPILOT_RUNS_DIR 可改）
 ├── generated_case{1,2,3}_*.ino  15 个真实模型产物留档
-└── docs/                     立项/验收/实测/提交材料/矩阵与引脚图可视化/交接书
+└── docs/                     立项/验收/实测/提交材料/矩阵与引脚图可视化
 ```
+
+## 评审速览（按验收项直达核验依据）
+
+| 想核验什么 | 直接看 / 直接跑 |
+|---|---|
+| 19 项离线回归（无需 Key / 板子） | `PINPILOT_MOCK=1 python -m pytest tests -q` |
+| 真实 EDA 网表接入 | `tests/fixtures/quickstart_netlist.protel2.net`（`.eprj2` CLI 导出）、`tests/fixtures/yuzuki_esp32s3.net`（真实开源工程） |
+| 5 家 × 3 案例 = 15/15 PASS | `docs/provider_matrix.html`、`docs/provider_bench.json`、`python tools/bench_providers.py deepseek qwen zhipu siliconflow moonshot` |
+| 8 脚 I2C/I2S 全外设板端闭环 | `docs/pinmap_xiaozhi_8pin.html`、`hil/xiaozhi_8pin_test/xiaozhi_8pin_test.ino`、`docs/提交材料清单.md` 第 5 节 |
+| 灯脚实物定位 GPIO38 | `docs/report_yuzuki_esp32s3.html`、`docs/真机实测记录.md` 第六节 |
+| 失败 → 结构化回灌 → 通过 | `demo_pinpilot_err.mp4`（71.78s 专片）、`docs/report_fail.html`、`docs/report_esp32s3.html`、控制台「4 · 失败自动修复」 |
+| 可视化 / 可交互 / 可回溯 | `python -m pinpilot.cli serve` → 浏览器 `http://127.0.0.1:8770/`；历史抽屉可回放与一键复跑 |
 
 ## 参赛信息
 
