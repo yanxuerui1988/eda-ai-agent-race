@@ -55,10 +55,13 @@ def main() -> int:
     ap.add_argument("--netlist", default=str(DEFAULT_NETLIST), help="Case2 网表 JSON（默认来自真实 .eprj3 导出）")
     ap.add_argument("--code", default=str(DEFAULT_CODE), help="待验证固件 .ino（默认生成的 Case2 DeepSeek 产物）")
     ap.add_argument("--out", default=str(ROOT / "docs" / "report_case2_hil.json"), help="结果 JSON 输出路径")
+    ap.add_argument("--chip", default="esp8266", choices=["esp8266", "esp01"],
+                    help="板型映射：esp8266=ESP-12F/NodeMCU(4MB)；esp01=ESP-01 模组(1MB, generic:eesz=1M)。"
+                         "两者同为 ESP8266EX 芯片，Case2 固件只用 GPIO0/2/15，可直接在 ESP-01 上验证")
     args = ap.parse_args()
 
     nl = EDABridge.load_netlist(args.netlist)
-    parsed = NetlistParser().parse(nl, "esp8266")
+    parsed = NetlistParser().parse(nl, args.chip)
     print(f"[Case2] 芯片={parsed['chip']}  引脚={[(u['net'], u['chip_pin'], u['function']) for u in parsed['pinmux']]}")
 
     code = Path(args.code).read_text(encoding="utf-8")
