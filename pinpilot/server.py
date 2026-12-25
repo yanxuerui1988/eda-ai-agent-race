@@ -34,6 +34,7 @@ from .codegen import CodeGenerator
 from .eda_bridge import EDABridge, EDABridgeError
 from .netlist_parser import NetlistParser
 from .report import render_report
+from .runs import Run, list_runs, runs_root, summarize
 from .verifier import Verifier
 from .viz import render_pinmap
 
@@ -89,6 +90,20 @@ def _load_parsed(project: str = "", netlist: str = "", chip: Optional[str] = Non
     pinmap_path = os.path.join(_tmpdir(), "pinmap.html")
     stats = render_pinmap(parsed, pinmap_path, {"source": source})
 
+    # 每次重新解析＝开一次新运行，全过程落 runs/<id>/，供事后回看与复现
+    run = Run.create(
+        chip=str(parsed.get("chip") or ""), provider="", model="",
+        goal=STATE.get("goal") or DEFAULT_GOAL, source=source, entry="web",
+    )
+    run.write("parsed.json", parsed)
+    try:
+        with open(pinmap_path, encoding="utf-8") as fh:
+            run.write("pinmap.html", fh.read())
+    except OSError:
+        pass
+    run.stage("parse", "pass",
+              f"芯片 {parsed.get('chip')} / 引脚 {len(parsed.get('pinmux') or [])} 条 / {source}")
+
     STATE.update({
         "parsed": parsed,
         "source": source,
@@ -98,6 +113,7 @@ def _load_parsed(project: str = "", netlist: str = "", chip: Optional[str] = Non
         "code": None,
         "code_path": None,
         "verify": None,
+        "run": run,
     })
     return parsed
 
@@ -173,6 +189,12 @@ class Handler(BaseHTTPRequestHandler):
                 self._api_artifact(qs)
             elif path == "/api/state":
                 self._api_state()
+            elif path == "/api/runs":
+                self._api_runs()
+            elif path == "/api/run":
+                self._api_run(qs)
+            elif path == "/api/run/file":
+                self._api_run_file(qs)
             else:
                 self._json({"error": "not found"}, 404)
         except (ValueError, EDABridgeError) as exc:
@@ -195,11 +217,14 @@ class Handler(BaseHTTPRequestHandler):
 
     def _api_state(self) -> None:
         parsed = STATE.get("parsed") or {}
+        run = STATE.get("run")
         self._json({
             "parsed": parsed,
             "source": STATE.get("source"),
             "has_code": bool(STATE.get("code")),
             "verify": STATE.get("verify"),
+            "run": run.id if run else None,
+            "run_dir": run.dir if run else None,
         })
 
     def _api_parse(self, qs: Dict[str, list]) -> None:
@@ -207,12 +232,14 @@ class Handler(BaseHTTPRequestHandler):
         netlist = _one(qs, "netlist")
         chip = _one(qs, "chip") or None
         parsed = _load_parsed(project, netlist, chip)
+        run = STATE.get("run")
         self._json({
             "chip": parsed.get("chip"),
             "pins": len(parsed.get("pinmux", [])),
             "pinmux": parsed.get("pinmux", []),
             "stats": STATE.get("pinmap_stats"),
             "source": STATE.get("source"),
+            "run": run.id if run else None,
         })
 
     def _api_generate(self, qs: Dict[str, list]) -> None:
@@ -232,11 +259,27 @@ class Handler(BaseHTTPRequestHandler):
         self._sse("log", {"msg": f"芯片={chip}，引脚={len(parsed.get('pinmux', []))} 条，模型={model}"})
         self._sse("log", {"msg": "提交引脚约束给模型，等待返回…"})
         started = time.time()
+        gen = CodeGenerator(model)
+        run = STATE.get("run")
+        if run:
+            # 厂商与模型在生成这一步才确定，回填到本次存档
+            run.meta.update({
+                "provider": model, "goal": goal,
+                "model": str(getattr(gen.provider, "model", "") or ""),
+            })
+            try:
+                run.write("prompt.txt", gen.build_prompt(parsed, goal))
+            except Exception:  # noqa: BLE001 — prompt 落盘失败不影响生成
+                pass
+            run.save()
         try:
-            code = CodeGenerator(model).generate(parsed, goal)
+            code = gen.generate(parsed, goal)
         except Exception as exc:  # noqa: BLE001
             self._sse("error", {"msg": f"生成失败: {exc}"})
             self._sse("stage", {"stage": "generate", "status": "fail"})
+            if run:
+                run.stage("generate", "fail", f"生成失败：{exc}", time.time() - started)
+                run.finish(False)
             return
 
         code_path = os.path.join(_tmpdir(), "generated.ino")
@@ -245,6 +288,19 @@ class Handler(BaseHTTPRequestHandler):
         STATE["code"] = code
         STATE["code_path"] = code_path
         elapsed = round(time.time() - started, 1)
+        if run:
+            usage = getattr(gen.provider, "last_usage", None)
+            run.write("code.ino", code)
+            run.stage(
+                "generate", "pass",
+                f"{len(code.splitlines())} 行 / {'真实调用' if usage else 'mock'}"
+                + (f" / {usage.get('total_tokens')} tokens" if isinstance(usage, dict)
+                   and usage.get("total_tokens") else ""),
+                time.time() - started,
+            )
+            if isinstance(usage, dict):
+                run.meta["tokens"] = usage
+                run.save()
         self._sse("log", {"msg": f"代码已生成：{len(code.splitlines())} 行，{elapsed}s"})
         self._sse("code", {"code": code, "path": code_path, "elapsed": elapsed})
         self._sse("stage", {"stage": "generate", "status": "done"})
@@ -359,6 +415,22 @@ class Handler(BaseHTTPRequestHandler):
         })
         STATE["verify"] = result
         STATE["report"] = report_path
+
+        # 全部阶段与结论写入本次存档，事后可按 run id 回放
+        run = STATE.get("run")
+        if run:
+            for s in stages:
+                status = "skip" if s.skipped else ("pass" if s.ok else "fail")
+                run.stage(s.stage, status, (s.log or "")[-300:], s.duration,
+                          [str(e) for e in s.errors])
+            try:
+                with open(report_path, encoding="utf-8") as fh:
+                    run.write("report.html", fh.read())
+            except OSError:
+                pass
+            run.finish(ok, run.meta.get("tokens"))
+            self._sse("log", {"msg": f"本次运行已存档：runs/{run.id}"})
+
         self._sse("result", {"ok": ok, "errors": active_errors,
                              "stages": [{"stage": s.stage, "ok": s.ok,
                                          "skipped": s.skipped, "duration": s.duration}
@@ -398,6 +470,50 @@ class Handler(BaseHTTPRequestHandler):
             return
         with open(path, "r", encoding="utf-8") as fh:
             self._html(fh.read())
+
+    # -- 运行存档（可回溯化） ---------------------------------------------
+    def _api_runs(self) -> None:
+        runs = list_runs(60)
+        self._json({"runs": runs, "summary": summarize(runs), "dir": runs_root()})
+
+    def _api_run(self, qs: Dict[str, list]) -> None:
+        run = Run.load(_one(qs, "id"))
+        if not run:
+            self._json({"error": "未找到该存档"}, 404)
+            return
+        self._json({
+            "meta": run.meta,
+            "dir": run.dir,
+            "code": run.read("code.ino") or "",
+            "prompt": run.read("prompt.txt") or "",
+        })
+
+    def _api_run_file(self, qs: Dict[str, list]) -> None:
+        """按存档 id + 产物名取原始文件（引脚图 / 体检报告 / 代码 / 串口日志）。"""
+        run = Run.load(_one(qs, "id"))
+        name = os.path.basename(_one(qs, "name"))
+        if not run or not name:
+            self._json({"error": "缺少 id 或 name 参数"}, 404)
+            return
+        path = os.path.join(run.dir, name)
+        if not os.path.isfile(path):
+            self._json({"error": f"产物不存在: {name}"}, 404)
+            return
+        ext = os.path.splitext(name)[1].lower()
+        ctype = {
+            ".html": "text/html; charset=utf-8",
+            ".json": "application/json; charset=utf-8",
+            ".txt": "text/plain; charset=utf-8",
+            ".ino": "text/plain; charset=utf-8",
+            ".log": "text/plain; charset=utf-8",
+        }.get(ext, "application/octet-stream")
+        with open(path, "rb") as fh:
+            data = fh.read()
+        self.send_response(200)
+        self.send_header("Content-Type", ctype)
+        self.send_header("Content-Length", str(len(data)))
+        self.end_headers()
+        self.wfile.write(data)
 
 
 # ---------------------------------------------------------------------------
@@ -482,6 +598,41 @@ UI_HTML = """<!DOCTYPE html>
       background:#1b2532;color:var(--muted)}
   .badge.ok{background:rgba(63,185,80,.15);color:var(--ok)}
   .badge.bad{background:rgba(248,81,73,.15);color:var(--err)}
+  /* 历史存档抽屉：可回溯每次运行的输入、产物与阶段时间线 */
+  .drawer{position:fixed;inset:0 0 0 auto;width:min(880px,94vw);background:#0d1219;
+      border-left:1px solid var(--line);transform:translateX(104%);
+      transition:transform .22s ease;display:flex;flex-direction:column;z-index:60;
+      box-shadow:-18px 0 46px rgba(0,0,0,.45)}
+  .drawer.open{transform:translateX(0)}
+  .drawer-head{display:flex;align-items:center;gap:10px;padding:12px 16px;
+      border-bottom:1px solid var(--line)}
+  .drawer-head b{font-size:14px}
+  .drawer-head button{margin-left:auto;padding:6px 12px;font-size:12px;width:auto}
+  .drawer-body{flex:1;overflow:auto;padding:12px 16px;display:grid;gap:12px;align-content:start}
+  .rcard{border:1px solid var(--line);border-radius:10px;padding:10px 12px;cursor:pointer;
+      background:#0f1620;transition:border-color .15s,background .15s}
+  .rcard:hover{border-color:var(--accent);background:#121b26}
+  .rcard .top{display:flex;align-items:center;gap:8px;font-size:12.5px}
+  .rcard .meta{color:var(--muted);font-size:11.5px;margin-top:6px;line-height:1.5;
+      white-space:pre-wrap;word-break:break-all}
+  .detailbox{border:1px solid var(--line);border-radius:10px;padding:12px;background:#0f1620}
+  .detailbox h4{margin:0 0 8px;font-size:13px;color:var(--text)}
+  .tl{margin:6px 0 0;padding:0;list-style:none;font-size:12px}
+  .tl li{display:flex;gap:8px;padding:5px 0;border-bottom:1px dashed #1b2532;align-items:baseline}
+  .tl li span.t{color:var(--muted);width:62px;flex:0 0 auto;font-family:ui-monospace,Consolas,monospace}
+  .tl li span.n{width:70px;flex:0 0 auto;color:var(--text)}
+  .tl li span.s{width:42px;flex:0 0 auto;font-size:11px}
+  .tl li.pass span.s{color:var(--ok)} .tl li.fail span.s{color:var(--err)}
+  .tl li.skip span.s{color:var(--muted)} .tl li.running span.s{color:var(--warn)}
+  .arts{display:flex;flex-wrap:wrap;gap:6px;margin-top:10px}
+  .arts a{font-size:11.5px;padding:5px 9px;border:1px solid var(--line);border-radius:7px;
+      color:var(--accent);text-decoration:none;background:#0a1017}
+  .arts a:hover{border-color:var(--accent)}
+  #histCode{max-height:280px;overflow:auto;background:#080c12;border-radius:8px;padding:10px;
+      font-family:ui-monospace,Consolas,monospace;font-size:11.5px;line-height:1.55;
+      white-space:pre-wrap;word-break:break-word;margin:0}
+  .runid{font-family:ui-monospace,Consolas,monospace;font-size:10.5px;color:var(--muted);
+      margin-top:10px;line-height:1.5;word-break:break-all}
 </style>
 </head>
 <body>
@@ -507,6 +658,9 @@ UI_HTML = """<!DOCTYPE html>
         <select id="model">
           <option value="deepseek">DeepSeek</option>
           <option value="qwen">通义千问</option>
+          <option value="zhipu">智谱 glm-4-flash</option>
+          <option value="siliconflow">硅基流动</option>
+          <option value="moonshot">Kimi k3</option>
           <option value="minimax">MiniMax</option>
           <option value="claude">Claude</option>
         </select>
@@ -524,6 +678,7 @@ UI_HTML = """<!DOCTYPE html>
       <button id="btnGen">2 · 调模型生成固件</button>
       <button id="btnVerify">3 · 编译 / 烧录 / 串口验证</button>
       <button id="btnSerial">串口监视 15 秒</button>
+      <button id="btnHist">🗂 历史运行（回看输入、产物、时间线）</button>
     </div>
 
     <div class="steps">
@@ -532,6 +687,7 @@ UI_HTML = """<!DOCTYPE html>
       <div class="step" id="s-upload"><span class="dot"></span>烧录（写入板子）</div>
       <div class="step" id="s-serial"><span class="dot"></span>串口回读 PINPilot_OK</div>
     </div>
+    <div class="runid" id="runId"></div>
   </aside>
 
   <main>
@@ -552,6 +708,19 @@ UI_HTML = """<!DOCTYPE html>
       <pre id="log"></pre>
     </section>
   </main>
+</div>
+
+<!-- 历史存档抽屉：任何一次运行都能回看输入、产物与阶段时间线 -->
+<div id="hist" class="drawer">
+  <div class="drawer-head">
+    <b>运行存档</b><span class="badge" id="histSummary">读取中</span>
+    <span class="badge" id="histDir">runs/</span>
+    <button id="histClose">关闭</button>
+  </div>
+  <div class="drawer-body">
+    <div id="histList"></div>
+    <div id="histDetail"></div>
+  </div>
 </div>
 
 <script>
@@ -621,6 +790,8 @@ $('btnParse').onclick = function(){
       $('parseInfo').textContent = d.chip + ' · ' + d.pins + ' 引脚';
       $('pinmap').src = '/api/artifact?kind=pinmap&t=' + Date.now();
       setRun('已解析', 'ok');
+      if(d.run){ $('runId').textContent = '本次存档：runs/' + d.run; }
+      loadRuns();
     })
     .catch(function(e){ log('请求异常：' + e, 'err'); })
     .then(function(){ btn.disabled = false; });
@@ -649,7 +820,7 @@ $('btnGen').onclick = function(){
     if(ev.data){ log('错误：' + JSON.parse(ev.data).msg, 'err'); }
     setRun('生成失败', 'bad');
   });
-  es.addEventListener('done', function(){ es.close(); btn.disabled = false; });
+  es.addEventListener('done', function(){ es.close(); btn.disabled = false; loadRuns(); });
   es.onerror = function(){
     if(es.readyState === 2){ es.close(); btn.disabled = false; }
   };
@@ -685,7 +856,11 @@ $('btnVerify').onclick = function(){
   es.addEventListener('error', function(ev){
     if(ev.data){ log('错误：' + JSON.parse(ev.data).msg, 'err'); }
   });
-  es.addEventListener('done', function(){ es.close(); btn.disabled = false; });
+  es.addEventListener('done', function(){
+    es.close(); btn.disabled = false;
+    $('reportLink').href = '/api/artifact?kind=report&t=' + Date.now();
+    loadRuns();
+  });
   es.onerror = function(){
     if(es.readyState === 2){ es.close(); btn.disabled = false; }
   };
@@ -713,6 +888,112 @@ $('btnSerial').onclick = function(){
   };
 };
 
+// ---- 历史运行（可回溯化）：列表 / 详情 / 产物直取 ----
+function el(tag, cls, text){
+  var e = document.createElement(tag);
+  if(cls){ e.className = cls; }
+  if(text !== undefined){ e.textContent = text; }
+  return e;
+}
+function okText(ok){
+  if(ok === null || ok === undefined){ return '未完成'; }
+  return ok ? 'PASS' : 'FAIL';
+}
+function loadRuns(){
+  return fetch('/api/runs').then(function(r){ return r.json(); }).then(function(d){
+    var s = d.summary || {};
+    $('histSummary').textContent = '共 ' + (s.total || 0) + ' 条 · PASS ' + (s.passed || 0)
+        + ' / FAIL ' + (s.failed || 0);
+    if(d.dir){ $('histDir').textContent = d.dir; }
+    var box = $('histList');
+    box.innerHTML = '';
+    var runs = d.runs || [];
+    if(!runs.length){
+      box.appendChild(el('div', 'empty',
+        '还没有存档。跑一次 1 → 2 → 3，每个阶段的输入、产物与结论都会自动落盘。'));
+      return;
+    }
+    runs.forEach(function(r){ box.appendChild(runCard(r)); });
+  }).catch(function(){ /* 静默：不影响主流程 */ });
+}
+function runCard(r){
+  var c = el('div', 'rcard');
+  var top = el('div', 'top');
+  top.appendChild(el('b', null, (r.chip || '—') + ' · ' + (r.provider || '—')));
+  top.appendChild(el('span', 'badge' + (r.ok === true ? ' ok' : (r.ok === false ? ' bad' : '')),
+    okText(r.ok)));
+  c.appendChild(top);
+  var m = el('div', 'meta');
+  m.textContent = String(r.created_at || '').replace('T', ' ').slice(0, 19)
+      + ' · ' + (r.model || '未选模型')
+      + ' · ' + (r.duration || 0) + 's · ' + (r.stages_count || 0) + ' 个阶段'
+      + ' · 入口 ' + (r.entry || '—')
+      + (r.source ? '\\n' + r.source : '');
+  c.appendChild(m);
+  c.onclick = function(){ showRun(r.id, c); };
+  return c;
+}
+function showRun(id, cardEl){
+  Array.prototype.forEach.call(document.querySelectorAll('.rcard'), function(n){
+    n.style.borderColor = '';
+  });
+  if(cardEl){ cardEl.style.borderColor = 'var(--accent)'; }
+  var box = $('histDetail');
+  box.innerHTML = '';
+  box.appendChild(el('div', 'empty', '读取存档 ' + id + ' …'));
+  fetch('/api/run?id=' + encodeURIComponent(id)).then(function(r){ return r.json(); }).then(function(d){
+    box.innerHTML = '';
+    if(d.error){ box.appendChild(el('div', 'empty', d.error)); return; }
+    var meta = d.meta || {};
+    var wrap = el('div', 'detailbox');
+    wrap.appendChild(el('h4', null,
+      (meta.chip || '—') + ' · ' + (meta.provider || '—') + ' · ' + okText(meta.ok)
+      + (meta.commit ? ' · commit ' + meta.commit : '') + ' · ' + (meta.duration || 0) + 's'));
+    var tl = el('ul', 'tl');
+    (meta.stages || []).forEach(function(st){
+      var li = el('li', st.status || '');
+      li.appendChild(el('span', 't', String(st.at || '').slice(11, 19)));
+      li.appendChild(el('span', 'n', st.name || ''));
+      li.appendChild(el('span', 's', String(st.status || '').toUpperCase()));
+      var info = el('span', 'i',
+        (st.detail || '').slice(0, 140) + (st.seconds != null ? '  ·  ' + st.seconds + 's' : ''));
+      info.style.flex = '1';
+      info.style.color = '#8b949e';
+      info.style.fontSize = '11.5px';
+      li.appendChild(info);
+      tl.appendChild(li);
+    });
+    wrap.appendChild(tl);
+    var arts = el('div', 'arts');
+    (meta.artifacts || []).forEach(function(name){
+      var a = el('a', null, name);
+      a.href = '/api/run/file?id=' + encodeURIComponent(id) + '&name=' + encodeURIComponent(name);
+      a.target = '_blank';
+      arts.appendChild(a);
+    });
+    wrap.appendChild(arts);
+    box.appendChild(wrap);
+    if(d.code){
+      var cw = el('div', 'detailbox');
+      cw.appendChild(el('h4', null, '固件代码（存档原文，未重新生成）'));
+      var pre = el('pre', null, d.code);
+      pre.id = 'histCode';
+      cw.appendChild(pre);
+      box.appendChild(cw);
+    }
+  }).catch(function(e){
+    box.innerHTML = '';
+    box.appendChild(el('div', 'empty', '读取失败：' + e));
+  });
+}
+
+$('btnHist').onclick = function(){ $('hist').classList.add('open'); loadRuns(); };
+$('histClose').onclick = function(){ $('hist').classList.remove('open'); };
+document.addEventListener('keydown', function(ev){
+  if(ev.key === 'Escape'){ $('hist').classList.remove('open'); }
+});
+
+loadRuns();
 log('控制台就绪。第 1 步读网表，第 2 步生成，第 3 步上板子验证。');
 </script>
 </body>

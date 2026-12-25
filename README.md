@@ -193,6 +193,47 @@ python tools/bench_providers.py deepseek qwen zhipu siliconflow moonshot
 
 见 `docs/真机实测记录.md` —— 三颗真实芯片的逐项实测数据：ESP8266（ESP-01，1MB）、ESP32-D0WD-V3（4MB）、ESP-12F（ESP8266EX，4MB，裸模组飞线）。含接线表、`boot mode` 判据、esptool 报错三阶段判读，以及 4 个只有真机才能暴露的工具链坑。
 
+## 本地控制台：可视化 · 可交互 · 可回溯
+
+```bash
+python -m pinpilot.cli serve            # 默认 http://127.0.0.1:8770/
+```
+
+只监听回环地址，工程文件不出本机；前后端都是标准库，没有前端框架、没有构建步骤。
+
+**可视化**——右栏三段并排：引脚映射 SVG（按元件分组、冲突引脚标红）、固件代码全文、带时间戳的运行日志；验证后自动生成单文件体检报告（`/api/artifact?kind=report`）。
+
+**可交互**——左侧点三步走完整个闭环，每步都是真实执行、进度用 SSE 实时推：
+
+| 步骤 | 做什么 | 产物 |
+|---|---|---|
+| 1 · 解析网表 | 读 `.eprj*/.elib/.net/.json`，出引脚复用表 | 引脚图 + 风险统计 |
+| 2 · 调模型生成 | 按网表约束生成 `.ino`（7 家厂商可选） | 代码全文 |
+| 3 · 编译/烧录/串口 | arduino-cli 编译 → 烧录 → 回读 `PINPilot_OK` | 四项体检结论 |
+
+**可回溯**——每次点「1」都开一次运行存档，落到 `runs/<时间戳>-<芯片>-<厂商>/`：
+
+```
+runs/20261225-084113-esp32s3-web/
+├── meta.json      结论 + 分阶段时间线（起止时间、耗时、错误）+ git commit
+├── parsed.json    网表解析结果
+├── pinmap.html    当时的引脚图（可离线打开）
+├── prompt.txt     真正发给模型的 prompt
+├── code.ino       模型生成的固件原文
+└── report.html    当时的体检报告
+```
+
+界面右上「🗂 历史运行」抽屉按时间倒序列出全部存档，点任一条即回放：阶段时间线（哪一步耗时多少、错在哪）、产物一键直取、代码原文（不重新生成）。命令行同样可查：
+
+```bash
+python -m pinpilot.cli runs                              # 列表 + 总览（PASS/FAIL、厂商、平均耗时）
+python -m pinpilot.cli runs --open <run-id>               # 展开产物清单与阶段时间线
+```
+
+存档目录可用 `PINPILOT_RUNS_DIR` 挪到仓库外（默认 `runs/`，已在 `.gitignore`，因为含本机绝对路径与串口日志）。
+
+> 为什么把存档做成一等公民：AI 生成的固件出问题时，「当时给模型的 prompt 是什么、引脚表长什么样、编译到底报了什么」往往比代码本身更关键。存档让每一次失败都能被复盘，也让「同一网表换一家模型」的横向对比有据可查。
+
 ## 目录结构
 
 ```
@@ -212,15 +253,21 @@ esp32-pinpilot/
 │   ├── viz.py                引脚映射可视化（离线单文件 HTML）
 │   ├── report.py             硬件在环体检报告（离线单文件 HTML）
 │   ├── server.py             本地 Web 控制台（标准库 http.server + SSE，无前端框架）
+│   ├── runs.py               运行存档（可回溯化）：run 落盘、列表、载入、产物直取
 │   ├── datasheet.py          芯片引脚能力检索 / 审计 / 生成前约束注入
 │   ├── repair.py             结构化错误解析 + 回灌修复闭环
 │   └── datasheets/           4 款芯片的引脚手册结构化数据（esp32s3 / esp32 / esp8266 / esp01）
-├── tests/                    3 个可运行测试案例 + 解析单测
+├── tools/
+│   ├── bench_providers.py    多厂商 × 三案例横向实测矩阵（429 自动退避、断点续跑）
+│   └── video/                演示视频素材与合成脚本
+├── tests/                    3 个可运行测试案例 + 解析/存档单测
 │   ├── test_case1_esp32s3_gpio.py
 │   ├── test_case2_esp8266_wifi.py
 │   ├── test_case3_esp01_at.py
 │   ├── test_protel2_parser.py
+│   ├── test_runs_archive.py  存档写入/载入/列表 + 路径穿越防护
 │   └── fixtures/             网表样例（含真实工程导出网表）
+├── runs/                     运行存档（本机数据，不入库；PINPILOT_RUNS_DIR 可改）
 ├── generated_case1_deepseek.ino / generated_case1_qwen.ino
 ├── generated_case2_qwen.ino / generated_case3_qwen.ino   真实 API 生成产物留档
 └── docs/                     立项书、环境就绪清单、模型实测记录

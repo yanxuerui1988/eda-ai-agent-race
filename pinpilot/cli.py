@@ -14,6 +14,7 @@ import os
 import re
 import sys
 import tempfile
+import time
 
 from .eda_bridge import EDABridge, EDABridgeError
 from .netlist_parser import NetlistParser
@@ -23,6 +24,7 @@ from .viz import render_pinmap
 from .report import render_report
 from .server import serve
 from .repair import run_with_repair
+from .runs import Run, list_runs, summarize
 
 
 def _load_netlist(args) -> dict:
@@ -205,6 +207,21 @@ def cmd_run(args) -> int:
 
     goal = args.goal or "根据引脚复用表生成外设驱动，并打印 PINPilot_OK 验证标记"
     gen = CodeGenerator(args.model)
+    # 本次运行全程存档：结束后可在 pinpilot runs 或 Web 控制台「历史」里回看
+    run = Run.create(
+        chip=parsed["chip"], provider=args.model,
+        model=str(getattr(gen.provider, "model", "") or ""),
+        goal=goal, source=args.netlist or args.project or "", entry="cli",
+    )
+    print(f"[PinPilot] 运行存档：runs/{run.id}")
+    run.write("parsed.json", parsed)
+    run.stage("parse", "pass", f"芯片 {parsed['chip']} / 引脚 {len(parsed['pinmux'])} 条")
+    try:
+        run.write("pinmap.html", "")  # 先占位，下面写真实内容
+        render_pinmap(parsed, os.path.join(run.dir, "pinmap.html"), meta={"run": run.id})
+    except Exception as exc:  # noqa: BLE001 — 可视化失败不该拖垮闭环
+        run.stage("pinmap", "skip", f"引脚图生成失败：{type(exc).__name__}")
+
     # 期望标记必须从 goal 里“提取”（形如 PINPilot_OK:GPIO），不能把整句自然语言
     # goal 直接当标记：标记是串口回读的判定锚点，把一句话当标记会让判据永远不满足，
     # 把“固件真的跑起来了”误判成“标记被改写”。
@@ -217,22 +234,89 @@ def cmd_run(args) -> int:
     # 生成 → 验证 →（失败）错误回灌改版，最多 args.retries 次
     for attempt in range(1, args.retries + 1):
         print(f"\n[PinPilot] 第 {attempt}/{args.retries} 轮：生成代码…")
+        t_gen = time.time()
         code = gen.generate(parsed, goal)
+        gen_seconds = time.time() - t_gen
+        usage = getattr(gen.provider, "last_usage", None)
+        run.write(f"prompt_r{attempt}.txt", gen.build_prompt(parsed, goal))
+        run.write(f"code_r{attempt}.ino", code)
+        run.stage("generate", "pass",
+                  f"第 {attempt} 轮 / {len(code)} 字符 / "
+                  f"{'真实调用' if usage else 'mock'}",
+                  gen_seconds, )
+        print(f"[PinPilot] 生成完成：{len(code)} 字符，{gen_seconds:.1f}s")
+
         with tempfile.NamedTemporaryFile("w", suffix=".ino", delete=False, encoding="utf-8") as fh:
             fh.write(code)
             code_path = fh.name
+        t_ver = time.time()
         result = verifier.verify(code, parsed, code_path)
         print(f"[PinPilot] 验证结果: ok={result['ok']}")
         for s in result["stages"]:
             print(f"  - {s['stage']}: {'PASS' if s['ok'] else 'FAIL'} {s['errors']}")
+            run.stage(
+                s["stage"], "pass" if s["ok"] else "fail",
+                str(s.get("detail") or ""),
+                s.get("seconds"),
+                [str(e) for e in (s.get("errors") or [])],
+            )
+        try:
+            render_report(result, parsed, os.path.join(run.dir, f"report_r{attempt}.html"),
+                          meta={"run": run.id, "attempt": attempt, "model": args.model})
+        except Exception as exc:  # noqa: BLE001
+            run.stage("report", "skip", f"体检报告生成失败：{type(exc).__name__}")
+
         if result["ok"]:
             print("[PinPilot] 闭环成功 ✅")
+            run.finish(True, usage)
+            print(f"[PinPilot] 已存档：runs/{run.id}（pinpilot runs 可回看）")
             return 0
         # 错误回灌：把错误追加到 goal，下一轮让模型改版
+        run.stage("repair", "running",
+                  f"第 {attempt} 轮失败，错误回灌模型改版", time.time() - t_ver,
+                  list(result["errors"]))
         goal += "\n上次验证失败，错误如下，请修正：" + "; ".join(result["errors"])
         print("[PinPilot] 错误已回灌模型，准备改版重验…")
     print("[PinPilot] 达到最大重试次数，仍未通过 ❌", file=sys.stderr)
+    run.stage("run", "fail", f"达到最大重试次数 {args.retries}")
+    run.finish(False)
+    print(f"[PinPilot] 失败过程已存档：runs/{run.id}")
     return 1
+
+
+def cmd_runs(args) -> int:
+    runs = list_runs(getattr(args, "limit", 20) or 20)
+    if not runs:
+        print("[PinPilot] 暂无运行存档。跑一次 `pinpilot run` 或打开 Web 控制台即可生成。")
+        return 0
+    s = summarize(runs)
+    print(f"[PinPilot] 存档 {s['total']} 条：PASS {s['passed']} / FAIL {s['failed']}，"
+          f"平均 {s['avg_duration']}s")
+    print(f"  厂商：{', '.join(s['providers']) or '—'}    芯片：{', '.join(s['chips']) or '—'}")
+    print()
+    for r in runs:
+        ok = "—" if r.get("ok") is None else ("PASS" if r["ok"] else "FAIL")
+        print(f"  {str(r.get('created_at') or '')[:19]:<19}  {str(r.get('chip') or '—'):<8}"
+              f"{str(r.get('provider') or '—'):<13}{ok:<5}"
+              f"{float(r.get('duration') or 0):>6.1f}s  runs/{r.get('id')}")
+    target = getattr(args, "open", "")
+    if target:
+        run = Run.load(target)
+        if not run:
+            print(f"\n[PinPilot] 未找到存档：{target}", file=sys.stderr)
+            return 2
+        print(f"\n[PinPilot] 存档目录：{run.dir}")
+        for name in run.meta.get("artifacts") or []:
+            print(f"  - {name}")
+        print("\n[PinPilot] 时间线：")
+        for st in run.meta.get("stages") or []:
+            err = ("；".join(st.get("errors") or []))[:70]
+            sec = st.get("seconds")
+            sec_txt = f"{sec:6.2f}s" if isinstance(sec, (int, float)) else "     —"
+            line = (f"  {str(st.get('at') or '')[11:19]}  {str(st.get('name') or ''):<10}"
+                    f"{str(st.get('status') or ''):<8}{sec_txt}  {(st.get('detail') or '')[:50]}")
+            print(line + (("  " + err) if err else ""))
+    return 0
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -300,6 +384,11 @@ def build_parser() -> argparse.ArgumentParser:
     sp_run.add_argument("--port", help="串口，如 COM3 / /dev/ttyUSB0")
     sp_run.add_argument("--retries", type=int, default=2)
     sp_run.set_defaults(func=cmd_run)
+
+    sp_runs = sub.add_parser("runs", help="列出运行存档（回溯每次生成/验证的输入、产物与结论）")
+    sp_runs.add_argument("--limit", type=int, default=20, help="最多列多少条，默认 20")
+    sp_runs.add_argument("--open", default="", help="展开某次存档：目录、产物清单、阶段时间线")
+    sp_runs.set_defaults(func=cmd_runs)
 
     return p
 
