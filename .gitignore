@@ -61,3 +61,6 @@ docs/项目交接书_给WorkBuddy.md
 
 # 项目报告书是内部评审稿（含自评、短板与待办），不入库
 docs/项目报告书.md
+
+# 本地编译抓屏临时文件
+.tmp_case*_compile.txt

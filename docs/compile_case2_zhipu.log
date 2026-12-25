@@ -1,0 +1,11 @@
+C:\Users\Administrator\AppData\Local\Temp\pinpilot_case2_tia0ezlg\case_zhipu\case_zhipu.ino: In function 'void setup()':
+C:\Users\Administrator\AppData\Local\Temp\pinpilot_case2_tia0ezlg\case_zhipu\case_zhipu.ino:7:11: error: 'GPIO2' was not declared in this scope
+    7 |   pinMode(GPIO2, OUTPUT); // 设置 GPIO2 为输出模式
+      |           ^~~~~
+C:\Users\Administrator\AppData\Local\Temp\pinpilot_case2_tia0ezlg\case_zhipu\case_zhipu.ino:26:29: error: found ':' in nested-name-specifier, expected '::'
+   26 |   Serial.println(PINPilot_OK:WIFI); // 打印标记
+      |                             ^
+      |                             ::
+C:\Users\Administrator\AppData\Local\Temp\pinpilot_case2_tia0ezlg\case_zhipu\case_zhipu.ino:26:18: error: 'PINPilot_OK' has not been declared
+   26 |   Serial.println(PINPilot_OK:WIFI); // 打印标记
+      |                  ^~~~~~~~~~~

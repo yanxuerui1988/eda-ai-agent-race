@@ -289,8 +289,11 @@
             "digitalWrite",
             "pinMode"
           ],
-          "static_ok": true,
-          "static_errors": [],
+          "static_ok": false,
+          "static_errors": [
+            "PINPilot_OK 未写在字符串字面量里（少引号会导致编译失败）",
+            "把 GPIO2 当脚号直接用（内核未定义该宏，实测编译失败），应写 2"
+          ],
           "chars": 672,
           "lines": 31,
           "behaviors": {
@@ -419,8 +422,10 @@
             "digitalWrite",
             "pinMode"
           ],
-          "static_ok": true,
-          "static_errors": [],
+          "static_ok": false,
+          "static_errors": [
+            "把 GPIO2 当脚号直接用（内核未定义该宏，实测编译失败），应写 2"
+          ],
           "chars": 693,
           "lines": 24,
           "behaviors": {

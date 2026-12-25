@@ -35,7 +35,7 @@ PinPilot 把**工程网表作为 AI 上下文**，把**实物板作为验证终�
 
 - ✅ 实质接入嘉立创 EDA CLI / 工程文件，导出并解析原生 Protel2 网表（非预设假结果；已用真实工程跑通导出）
 - ✅ 从网表识别主控芯片与外设连接，自动生成 `pinmux.csv` 引脚复用表
-- ✅ 接入大模型（**DeepSeek / 通义千问 / 智谱 / 硅基流动 / Kimi 5 家 × 3 案例**）生成 BSP 初始化与外设驱动代码；横评见 `docs/provider_matrix.html`，**换模型后的功能等价性对照见 `docs/provider_equiv.json`**（同一 fixture / 同一 prompt；2026-12-25 收紧校验规则后离线复评 13/15，两处失败已定位）；MiniMax / Claude 已注册待 Key
+- ✅ 接入大模型（**DeepSeek / 通义千问 / 智谱 / 硅基流动 / Kimi 5 家 × 3 案例**）生成 BSP 初始化与外设驱动代码；横评见 `docs/provider_matrix.html`，**换模型后的功能等价性对照见 `docs/provider_equiv.json`**（同一 fixture / 同一 prompt；2026-12-25 收紧校验规则后离线复评 11/15，两处失败已定位）；MiniMax / Claude 已注册待 Key
 - ✅ 「外设型号 + 引脚名」双判据推断功能：网络名不规范（如 N1 / Net-(U1-SDA)）时仍能识别 SSD1306 / INMP441 / MAX98357A / WS2812 的 I2C / I2S / RGB 引脚与方向
 - ✅ 编译 + 烧录 + 串口回读，硬件在环验证（HIL）
 - ✅ 失败时把错误回灌模型自动改版重验（Workflow 闭环）
@@ -182,15 +182,15 @@ python tests/test_case1_esp32s3_gpio.py
 
 同一作品版本、同一组测试样例（Case1 ESP32-S3 / Case2 ESP8266 / Case3 ESP-01），横向实测多家厂商。实测通过的厂商越多，兼容性加分越多。
 
-| 厂商 | 模型（版本） | 状态（当时校验器） | 收紧规则后复评 | 运行命令 |
-|---|---|---|---|---|
-| DeepSeek | `deepseek-v4-pro` | ✅ 三案例静态校验全 PASS | 3/3 PASS | `--model deepseek` |
-| 阿里百炼 | `qwen-plus`（`qwen-flash` 亦通） | ✅ 三案例全 PASS；Case1 已板端闭环 | 2/3（case1 符号化引脚 `GPIO21`） | `--model qwen` |
-| 智谱 | `glm-4-flash` | ✅ 三案例全 PASS | 2/3（case3 把 ESP-01 的 RX 写成 GPIO0） | `--model zhipu` |
-| 硅基流动 | `Qwen/Qwen2.5-7B-Instruct` | ✅ 三案例全 PASS | 3/3 PASS | `--model siliconflow` |
-| 月之暗面 | `kimi-k3` | ✅ 三案例全 PASS（该模型只接受 `temperature=1`，已在适配层单独覆盖） | 3/3 PASS | `--model moonshot` |
-| MiniMax | `MiniMax-Text-01` | 待测（已注册，无 Key） | — | `--model minimax` |
-| Anthropic | Claude | 待测（已注册，无 Key） | — | `--model claude` |
+| 厂商 | 模型（版本） | 状态（当时校验器） | 收紧规则后静态复评 | 真实编译（无板不烧录） | 运行命令 |
+|---|---|---|---|---|---|
+| DeepSeek | `deepseek-v4-pro` | ✅ 三案例静态校验全 PASS | 3/3 | case2 ✅ / case3 ✅ | `--model deepseek` |
+| 阿里百炼 | `qwen-plus`（`qwen-flash` 亦通） | ✅ 三案例全 PASS；Case1 已板端闭环 | 1/3（case1 `#define LED_PIN GPIO21`；case3 `pinMode(GPIO2,…)`） | case2 ✅ / case3 ❌ | `--model qwen` |
+| 智谱 | `glm-4-flash` | ✅ 三案例全 PASS | 1/3（case2 标记少引号 + `GPIO2`；case3 把 ESP-01 的 RX 写成 GPIO0） | case2 ❌ / case3 ✅ | `--model zhipu` |
+| 硅基流动 | `Qwen/Qwen2.5-7B-Instruct` | ✅ 三案例全 PASS | 3/3 | case2 ✅ / case3 ✅ | `--model siliconflow` |
+| 月之暗面 | `kimi-k3` | ✅ 三案例全 PASS（该模型只接受 `temperature=1`，已在适配层单独覆盖） | 3/3 | case2 ✅ / case3 ✅ | `--model moonshot` |
+| MiniMax | `MiniMax-Text-01` | 待测（已注册，无 Key） | — | — | `--model minimax` |
+| Anthropic | Claude | 待测（已注册，无 Key） | — | — | `--model claude` |
 
 **一条命令复现五家 × 三案例矩阵**：
 
@@ -200,7 +200,9 @@ python tools/bench_providers.py deepseek qwen zhipu siliconflow moonshot
 
 结果落 `docs/provider_bench.json`（逐组耗时 / token / 静态校验结论 / 产物文件名），`python tools/make_provider_matrix.py` 生成离线可视化对比页 `docs/provider_matrix.html`（控制台「📊 多厂商实测矩阵」也可直接打开），明细见 `docs/模型实测记录.md`「多厂商横向矩阵」。2026-12-25 实测：**15 组在当时的校验器下全部通过，零幻觉引脚**；`qwen-plus` 8.4–9.4s 最快，`deepseek-v4-pro` 因 reasoning tokens 占 55%–96% 耗时 32–87s，`kimi-k3` 9.0–37.3s。脚本对 429 / 5xx 自带指数退避，评测机限流时不会直接失败。
 
-> **换模型后的功能等价性（`docs/provider_equiv.json`，`python tools/provider_equiv_diff.py` 可重算）**：同一 fixture、同一 prompt 下，把 15 份产物做离线对照——目标引脚以常量声明的 8/15；case1（WS2812，网表 GPIO15）**5 家没有一家使用 15**；按 2026-12-25 收紧后的校验规则（符号化引脚 `#define X GPIO21` 判失败、`const int X_PIN = n` 纳入网表比对）复评为 **13/15**，两处失败已定位（qwen case1 符号化引脚、zhipu case3 把 ESP-01 的 RX 写成 GPIO0）。这组数据对我们不利，但保留在仓库里：它说明**网表是假设，板子是判据**，也是下一道硬规则（外设归属一致性）的起因。
+> **换模型后的功能等价性（`docs/provider_equiv.json`，`python tools/provider_equiv_diff.py` 可重算）**：同一 fixture、同一 prompt 下，把 15 份产物做离线对照——目标引脚以常量声明的 8/15；case1（WS2812，网表 GPIO15）**5 家没有一家使用 15**；按 2026-12-25 收紧后的校验规则（符号化引脚判失败、`const int X_PIN = n` 纳入网表比对、标记必须写在字符串字面量里、裸 `GPIO2` 当脚号判失败）复评为 **11/15**。这组数据对我们不利，但保留在仓库里：它说明**网表是假设，板子是判据**。
+>
+> **真实编译（`docs/compile_case2.json` / `docs/compile_case3.json`，`python tools/compile_artifacts.py case2` 可重跑）**：把 5 家产物放进 `esp8266:esp8266:generic` 板包真实编译——case2 **4/5 通过**（智谱失败：`GPIO2` 未声明 + 标记少引号），case3 **4/5 通过**（通义失败：`GPIO2` 未声明）。**与静态复评判失败的正是同样两组**：静态规则抓到的错，编译会照样抓；只是静态更快、更早。无实物板就是无上板回读，结论只写到"编译通过"。
 
 > 接入新厂商无需改生成/校验逻辑：`pinpilot/llm.py` 的 `OpenAICompatibleProvider` 声明 `name` / `base_url` / `model`（及可选 `base_env` / `model_env`）五个类属性即可，Key 默认读 `<NAME>_API_KEY`。
 > 模型名与端点可经环境变量覆盖：`DEEPSEEK_MODEL` / `DASHSCOPE_MODEL` / `DASHSCOPE_BASE_URL` / `ZHIPU_MODEL` / `SILICONFLOW_MODEL` / `MOONSHOT_MODEL`。
@@ -315,7 +317,7 @@ esp32-pinpilot/
 | 离线回归（无需 Key / 板子） | `PINPILOT_MOCK=1 python -m pytest tests -q`（条数以现跑为准；2026-12-25 收口 32 passed） |
 | 真实 EDA 网表接入 | `tests/fixtures/quickstart_netlist.protel2.net`（`.eprj2` CLI 导出）、`tests/fixtures/yuzuki_esp32s3.net`（真实开源工程） |
 | 5 家 × 3 案例横评 | `docs/provider_matrix.html`、`docs/provider_bench.json`、`python tools/bench_providers.py deepseek qwen zhipu siliconflow moonshot` |
-| 换模型后功能等价性（含 13/15 复评） | `docs/provider_equiv.json`、`python tools/provider_equiv_diff.py` |
+| 换模型后功能等价性（含 11/15 复评） | `docs/provider_equiv.json`、`python tools/provider_equiv_diff.py` |
 | 修复不许删功能（守门） | `pinpilot/repair.py::guard_repair`、`tests/test_repair_guard.py` |
 | 8 脚 I2C/I2S 全外设板端闭环 | `docs/pinmap_xiaozhi_8pin.html`、`hil/xiaozhi_8pin_test/xiaozhi_8pin_test.ino`、`docs/提交材料清单.md` 第 5 节 |
 | 灯脚实物定位 GPIO38 | `docs/report_yuzuki_esp32s3.html`、`docs/真机实测记录.md` 第六节 |
