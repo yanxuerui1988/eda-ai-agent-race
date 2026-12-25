@@ -1,0 +1,12 @@
+[diagnostic] siliconflow 版 Case2 固件串口回读诊断（2026-12-26 00:36~00:38，COM4，ESP-12F 原模组 4MB，MAC 50:02:91:7b:8f:99）
+1) --serial-retry 监听 115200 共 300 s：0 字节固件输出（既无 "Connecting to WiFi..."，也无 PINPilot_OK:WIFI）
+2) 手工复位脉冲后 74880 抓到的 ROM 启动日志（原文，可读）：
+   ets Jan  8 2013,rst cause:2, boot mode:(3,6)
+   load 0x4010f000, len 3424, room 16 tail 0 chksum 0x2e
+   load 0x3fff20b8, len 40, room 8 tail 0 chksum 0x2b csum 0x2b
+   v000425d0 ~ld
+   → boot mode 数字 3 = 正常 Flash 启动（GPIO0=1、GPIO2=1、GPIO15=0），说明固件已烧进并从 Flash 起跑
+3) 115200 复位后抓 10 s：只有 74880 波特率的 ROM 日志在 115200 下的乱码（217 B），无任何固件输出
+4) 74880 / 9600 / 230400 各抓 6 s：只有 ROM 日志（74880 下可读），无固件输出
+5) 结论：该产物 setup() 里从未调用 Serial.begin()，UART0 未初始化 → 固件没有任何串口输出，
+   PINPilot_OK:WIFI 不可回读；Wi-Fi 是否连上也无法由串口确认 → serial 阶段照实记 FAIL（不能算通过）
