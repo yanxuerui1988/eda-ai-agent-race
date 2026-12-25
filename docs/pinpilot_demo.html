@@ -1,0 +1,308 @@
+<html style="margin:0;padding:0;"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>PinPilot 全功能演示台</title>
+<div style="box-sizing:border-box;width:100%;font-family:system-ui,-apple-system,'Segoe UI','Microsoft YaHei',sans-serif;color:#c9d1d9;">
+
+  <div style="box-sizing:border-box;background:#0b0f16;border:1px solid #243040;border-radius:16px;padding:22px 22px 18px;">
+
+    <!-- 头部 -->
+    <div style="display:flex;flex-wrap:wrap;align-items:baseline;gap:10px 14px;margin-bottom:6px;">
+      <div style="font-size:20px;font-weight:700;letter-spacing:.3px;">Pin<span style="color:#2dd4bf;">Pilot</span> · 全功能演示台</div>
+      <div style="display:flex;flex-wrap:wrap;gap:6px;">
+        <span style="font-size:11.5px;padding:3px 8px;border-radius:999px;background:rgba(63,185,80,.14);color:#3fb950;">15/15 静态校验通过</span>
+        <span style="font-size:11.5px;padding:3px 8px;border-radius:999px;background:rgba(45,212,191,.12);color:#2dd4bf;">7 家厂商已注册</span>
+        <span style="font-size:11.5px;padding:3px 8px;border-radius:999px;background:#1b2532;color:#8b949e;">6 类输入格式</span>
+        <span style="font-size:11.5px;padding:3px 8px;border-radius:999px;background:#1b2532;color:#8b949e;">10 项测试全过</span>
+      </div>
+    </div>
+    <div style="font-size:13px;line-height:1.7;color:#8b949e;margin-bottom:18px;">
+      从嘉立创 EDA 工程网表，到板子上真的跑起来。六段能力全部本机执行、不上传工程文件；下面每一屏都是真实数据，不是示意。
+    </div>
+
+    <!-- 主体：左侧导航 + 右侧证据 -->
+    <div style="display:flex;flex-wrap:wrap;gap:16px;align-items:flex-start;">
+
+      <div style="box-sizing:border-box;flex:0 0 208px;min-width:180px;display:grid;gap:6px;" role="tablist" aria-label="功能模块">
+        <button data-tab="p1" aria-selected="true" style="box-sizing:border-box;min-height:46px;text-align:left;padding:9px 12px;border-radius:10px;border:1px solid #2dd4bf;background:#101a22;color:#c9d1d9;font-size:13px;cursor:pointer;font-family:inherit;">
+          <span style="color:#2dd4bf;font-family:ui-monospace,Consolas,monospace;">01</span> 工程接入
+        </button>
+        <button data-tab="p2" aria-selected="false" style="box-sizing:border-box;min-height:46px;text-align:left;padding:9px 12px;border-radius:10px;border:1px solid #243040;background:#0d141c;color:#c9d1d9;font-size:13px;cursor:pointer;font-family:inherit;">
+          <span style="color:#2dd4bf;font-family:ui-monospace,Consolas,monospace;">02</span> 引脚复用表
+        </button>
+        <button data-tab="p3" aria-selected="false" style="box-sizing:border-box;min-height:46px;text-align:left;padding:9px 12px;border-radius:10px;border:1px solid #243040;background:#0d141c;color:#c9d1d9;font-size:13px;cursor:pointer;font-family:inherit;">
+          <span style="color:#2dd4bf;font-family:ui-monospace,Consolas,monospace;">03</span> 多模型生成
+        </button>
+        <button data-tab="p4" aria-selected="false" style="box-sizing:border-box;min-height:46px;text-align:left;padding:9px 12px;border-radius:10px;border:1px solid #243040;background:#0d141c;color:#c9d1d9;font-size:13px;cursor:pointer;font-family:inherit;">
+          <span style="color:#2dd4bf;font-family:ui-monospace,Consolas,monospace;">04</span> 静态校验
+        </button>
+        <button data-tab="p5" aria-selected="false" style="box-sizing:border-box;min-height:46px;text-align:left;padding:9px 12px;border-radius:10px;border:1px solid #243040;background:#0d141c;color:#c9d1d9;font-size:13px;cursor:pointer;font-family:inherit;">
+          <span style="color:#2dd4bf;font-family:ui-monospace,Consolas,monospace;">05</span> 硬件在环
+        </button>
+        <button data-tab="p6" aria-selected="false" style="box-sizing:border-box;min-height:46px;text-align:left;padding:9px 12px;border-radius:10px;border:1px solid #243040;background:#0d141c;color:#c9d1d9;font-size:13px;cursor:pointer;font-family:inherit;">
+          <span style="color:#2dd4bf;font-family:ui-monospace,Consolas,monospace;">06</span> 运行存档
+        </button>
+        <div style="font-size:11.5px;color:#6e7681;line-height:1.6;padding:6px 2px;">
+          点左侧任一项，看这一段的真实产物。
+        </div>
+      </div>
+
+      <div style="box-sizing:border-box;flex:1 1 420px;min-width:0;">
+
+        <!-- 01 工程接入 -->
+        <section data-pane="p1" style="display:block;">
+          <div style="font-size:15px;font-weight:600;margin-bottom:4px;">从 .eprj 工程直接拿原生网表</div>
+          <div style="font-size:12.5px;color:#8b949e;line-height:1.7;margin-bottom:14px;">
+            调 lceda-pro 内置 CLI：openDocument → activateDocument → getNetlistFile('Protel2')，不靠截图、不靠人工抄表。
+          </div>
+          <div style="display:flex;flex-wrap:wrap;gap:10px;margin-bottom:14px;">
+            <div style="box-sizing:border-box;flex:1 1 120px;background:#0f1620;border:1px solid #243040;border-radius:10px;padding:12px;">
+              <div style="font-family:ui-monospace,Consolas,monospace;font-size:24px;color:#2dd4bf;">33</div>
+              <div style="font-size:11.5px;color:#8b949e;margin-top:2px;">元件</div>
+            </div>
+            <div style="box-sizing:border-box;flex:1 1 120px;background:#0f1620;border:1px solid #243040;border-radius:10px;padding:12px;">
+              <div style="font-family:ui-monospace,Consolas,monospace;font-size:24px;color:#2dd4bf;">16</div>
+              <div style="font-size:11.5px;color:#8b949e;margin-top:2px;">网络</div>
+            </div>
+            <div style="box-sizing:border-box;flex:1 1 120px;background:#0f1620;border:1px solid #243040;border-radius:10px;padding:12px;">
+              <div style="font-family:ui-monospace,Consolas,monospace;font-size:24px;color:#c9d1d9;">40 KB</div>
+              <div style="font-size:11.5px;color:#8b949e;margin-top:2px;">原始 Protel2 文本</div>
+            </div>
+            <div style="box-sizing:border-box;flex:1 1 120px;background:#0f1620;border:1px solid #243040;border-radius:10px;padding:12px;">
+              <div style="font-family:ui-monospace,Consolas,monospace;font-size:24px;color:#c9d1d9;">6</div>
+              <div style="font-size:11.5px;color:#8b949e;margin-top:2px;">支持的输入格式</div>
+            </div>
+          </div>
+          <div style="font-size:12px;color:#8b949e;margin-bottom:7px;">真实工程「快速入门」导出的网表已入库，评审可逐行核对：</div>
+          <div style="font-family:ui-monospace,Consolas,monospace;font-size:12px;line-height:1.9;background:#080c12;border:1px solid #1b2532;border-radius:9px;padding:11px 13px;overflow-x:auto;">
+            tests/fixtures/quickstart_netlist.protel2.net<span style="color:#6e7681;"> （40 KB 原文，未加工）</span><br>
+            <span style="color:#3fb950;">.eprj</span> <span style="color:#3fb950;">.eprj2</span> <span style="color:#3fb950;">.eprj3</span> <span style="color:#3fb950;">.elib</span> <span style="color:#3fb950;">.net</span> <span style="color:#3fb950;">.json</span> <span style="color:#6e7681;">← 全部可直接吃</span>
+          </div>
+        </section>
+
+        <!-- 02 引脚复用表 -->
+        <section data-pane="p2" style="display:none;">
+          <div style="font-size:15px;font-weight:600;margin-bottom:4px;">网表 → 引脚复用表 → 可视化</div>
+          <div style="font-size:12.5px;color:#8b949e;line-height:1.7;margin-bottom:14px;">
+            自动识别主控、提外设连接关系，同时做冲突检测（同一脚被两个功能占用、电源脚被当 IO 等）。
+          </div>
+          <div style="overflow-x:auto;">
+            <table style="width:100%;border-collapse:collapse;font-size:12.5px;background:#0f1620;">
+              <thead>
+                <tr style="color:#8b949e;font-size:11.5px;text-align:left;">
+                  <th style="padding:8px 10px;border-bottom:1px solid #243040;font-weight:500;">网络</th>
+                  <th style="padding:8px 10px;border-bottom:1px solid #243040;font-weight:500;">芯片引脚</th>
+                  <th style="padding:8px 10px;border-bottom:1px solid #243040;font-weight:500;">功能</th>
+                  <th style="padding:8px 10px;border-bottom:1px solid #243040;font-weight:500;">方向</th>
+                </tr>
+              </thead>
+              <tbody style="font-family:ui-monospace,Consolas,monospace;">
+                <tr><td style="padding:7px 10px;border-bottom:1px solid #141d28;">NET_LED</td><td style="padding:7px 10px;border-bottom:1px solid #141d28;color:#2dd4bf;">GPIO2</td><td style="padding:7px 10px;border-bottom:1px solid #141d28;color:#8b949e;">GPIO_OUTPUT</td><td style="padding:7px 10px;border-bottom:1px solid #141d28;color:#8b949e;">output</td></tr>
+                <tr><td style="padding:7px 10px;border-bottom:1px solid #141d28;">NET_KEY</td><td style="padding:7px 10px;border-bottom:1px solid #141d28;color:#2dd4bf;">GPIO3</td><td style="padding:7px 10px;border-bottom:1px solid #141d28;color:#8b949e;">GPIO_INPUT</td><td style="padding:7px 10px;border-bottom:1px solid #141d28;color:#8b949e;">input</td></tr>
+                <tr><td style="padding:7px 10px;border-bottom:1px solid #141d28;">NET_I2C_SDA</td><td style="padding:7px 10px;border-bottom:1px solid #141d28;color:#2dd4bf;">GPIO4</td><td style="padding:7px 10px;border-bottom:1px solid #141d28;color:#8b949e;">I2C_DATA</td><td style="padding:7px 10px;border-bottom:1px solid #141d28;color:#8b949e;">bidirectional</td></tr>
+                <tr><td style="padding:7px 10px;">NET_I2C_SCL</td><td style="padding:7px 10px;color:#2dd4bf;">GPIO5</td><td style="padding:7px 10px;color:#8b949e;">I2C_CLOCK</td><td style="padding:7px 10px;color:#8b949e;">output</td></tr>
+              </tbody>
+            </table>
+          </div>
+          <div style="display:flex;flex-wrap:wrap;gap:10px;margin-top:14px;">
+            <div style="box-sizing:border-box;flex:1 1 190px;background:#0f1620;border:1px solid #243040;border-radius:10px;padding:11px 13px;">
+              <div style="font-size:12px;color:#8b949e;">本次检测</div>
+              <div style="font-size:13px;margin-top:4px;"><span style="color:#d29922;">1 警告</span> <span style="color:#6e7681;">/</span> <span style="color:#3fb950;">0 阻断</span></div>
+            </div>
+            <div style="box-sizing:border-box;flex:1 1 190px;background:#0f1620;border:1px solid #243040;border-radius:10px;padding:11px 13px;">
+              <div style="font-size:12px;color:#8b949e;">同时产出</div>
+              <div style="font-size:13px;margin-top:4px;font-family:ui-monospace,Consolas,monospace;">pinmux.csv · pinmap.html</div>
+            </div>
+            <div style="box-sizing:border-box;flex:1 1 190px;background:#0f1620;border:1px solid #243040;border-radius:10px;padding:11px 13px;">
+              <div style="font-size:12px;color:#8b949e;">引脚图</div>
+              <div style="font-size:13px;margin-top:4px;">单文件 SVG，按元件分组、冲突标红，可离线打开</div>
+            </div>
+          </div>
+        </section>
+
+        <!-- 03 多模型生成 -->
+        <section data-pane="p3" style="display:none;">
+          <div style="font-size:15px;font-weight:600;margin-bottom:4px;">同一组 prompt，五家厂商横向跑</div>
+          <div style="font-size:12.5px;color:#8b949e;line-height:1.7;margin-bottom:14px;">
+            同一块网表、同一句需求、同一个校验器，唯一变量是厂商。<span style="color:#3fb950;">15 组全部 PASS，零幻觉引脚</span>。条长为该案例耗时（上限 87 秒）。
+          </div>
+          <div style="display:grid;gap:11px;font-size:12px;">
+            <div>
+              <div style="display:flex;justify-content:space-between;margin-bottom:4px;"><span style="font-family:ui-monospace,Consolas,monospace;">deepseek-v4-pro</span><span style="color:#8b949e;">32.1 / 65.6 / 87.0 s</span></div>
+              <div style="display:flex;gap:3px;height:9px;"><div style="width:36.9%;background:#58a6ff;border-radius:4px;"></div><div style="width:75.4%;background:#58a6ff;border-radius:4px;opacity:.8;"></div><div style="width:100%;background:#58a6ff;border-radius:4px;opacity:.62;"></div></div>
+            </div>
+            <div>
+              <div style="display:flex;justify-content:space-between;margin-bottom:4px;"><span style="font-family:ui-monospace,Consolas,monospace;">qwen-plus</span><span style="color:#8b949e;">9.4 / 9.3 / 8.4 s</span></div>
+              <div style="display:flex;gap:3px;height:9px;"><div style="width:10.8%;background:#2dd4bf;border-radius:4px;"></div><div style="width:10.7%;background:#2dd4bf;border-radius:4px;opacity:.8;"></div><div style="width:9.7%;background:#2dd4bf;border-radius:4px;opacity:.62;"></div></div>
+            </div>
+            <div>
+              <div style="display:flex;justify-content:space-between;margin-bottom:4px;"><span style="font-family:ui-monospace,Consolas,monospace;">glm-4-flash</span><span style="color:#8b949e;">12.4 / 9.4 / 10.4 s</span></div>
+              <div style="display:flex;gap:3px;height:9px;"><div style="width:14.3%;background:#a371f7;border-radius:4px;"></div><div style="width:10.8%;background:#a371f7;border-radius:4px;opacity:.8;"></div><div style="width:12%;background:#a371f7;border-radius:4px;opacity:.62;"></div></div>
+            </div>
+            <div>
+              <div style="display:flex;justify-content:space-between;margin-bottom:4px;"><span style="font-family:ui-monospace,Consolas,monospace;">Qwen2.5-7B-Instruct（硅基）</span><span style="color:#8b949e;">27.4 / 19.5 / 13.6 s</span></div>
+              <div style="display:flex;gap:3px;height:9px;"><div style="width:31.5%;background:#d29922;border-radius:4px;"></div><div style="width:22.4%;background:#d29922;border-radius:4px;opacity:.8;"></div><div style="width:15.6%;background:#d29922;border-radius:4px;opacity:.62;"></div></div>
+            </div>
+            <div>
+              <div style="display:flex;justify-content:space-between;margin-bottom:4px;"><span style="font-family:ui-monospace,Consolas,monospace;">kimi-k3</span><span style="color:#8b949e;">9.0 / 12.7 / 37.3 s</span></div>
+              <div style="display:flex;gap:3px;height:9px;"><div style="width:10.3%;background:#f778ba;border-radius:4px;"></div><div style="width:14.6%;background:#f778ba;border-radius:4px;opacity:.8;"></div><div style="width:42.9%;background:#f778ba;border-radius:4px;opacity:.62;"></div></div>
+            </div>
+          </div>
+          <div style="font-size:11.5px;color:#6e7681;margin-top:9px;">三条分别是 ESP32-S3 / ESP8266 / ESP-01 三个案例；颜色越浅＝越慢的那一版。</div>
+          <div style="display:flex;flex-wrap:wrap;gap:8px;margin-top:13px;font-size:11.5px;">
+            <span style="padding:4px 9px;border-radius:7px;background:#0f1620;border:1px solid #243040;color:#8b949e;">新厂商只需声明 5 个类属性即可接入</span>
+            <span style="padding:4px 9px;border-radius:7px;background:#0f1620;border:1px solid #243040;color:#8b949e;">429 自动退避 25/50/75s</span>
+            <span style="padding:4px 9px;border-radius:7px;background:#0f1620;border:1px solid #243040;color:#8b949e;">中断可断点续跑</span>
+          </div>
+        </section>
+
+        <!-- 04 静态校验 -->
+        <section data-pane="p4" style="display:none;">
+          <div style="font-size:15px;font-weight:600;margin-bottom:4px;">把幻觉引脚挡在编译之前</div>
+          <div style="font-size:12.5px;color:#8b949e;line-height:1.7;margin-bottom:14px;">
+            模型只能使用网表里真实存在的引脚。一旦越界，静态校验当场拦下，错误结构化回灌、让它改版重写——省掉一次 70 多秒的无效编译。
+          </div>
+          <div style="font-family:ui-monospace,Consolas,monospace;font-size:12px;line-height:1.85;background:#080c12;border:1px solid #1b2532;border-radius:9px;padding:12px 13px;overflow-x:auto;">
+            <span style="color:#6e7681;"># 模型这一版写了 GPIO1</span><br>
+            pinMode(<span style="color:#f85149;">1</span>, OUTPUT);<br>
+            <br>
+            <span style="color:#f85149;">[static] FAIL</span> 引脚 GPIO1 不在网表允许引脚 ['2','3','4','5'] 中（疑似幻觉）<br>
+            <span style="color:#d29922;">[repair]</span> 错误已回灌模型，要求改版重写…<br>
+            <span style="color:#3fb950;">[static] PASS</span> 第二版全部引脚均出自网表
+          </div>
+          <div style="display:flex;flex-wrap:wrap;gap:10px;margin-top:14px;">
+            <div style="box-sizing:border-box;flex:1 1 140px;background:#0f1620;border:1px solid #243040;border-radius:10px;padding:11px 13px;">
+              <div style="font-family:ui-monospace,Consolas,monospace;font-size:20px;color:#2dd4bf;">0.002 s</div>
+              <div style="font-size:11.5px;color:#8b949e;margin-top:2px;">静态校验耗时</div>
+            </div>
+            <div style="box-sizing:border-box;flex:1 1 140px;background:#0f1620;border:1px solid #243040;border-radius:10px;padding:11px 13px;">
+              <div style="font-family:ui-monospace,Consolas,monospace;font-size:20px;color:#c9d1d9;">77 s</div>
+              <div style="font-size:11.5px;color:#8b949e;margin-top:2px;">省下的一次编译</div>
+            </div>
+            <div style="box-sizing:border-box;flex:1 1 140px;background:#0f1620;border:1px solid #243040;border-radius:10px;padding:11px 13px;">
+              <div style="font-family:ui-monospace,Consolas,monospace;font-size:20px;color:#c9d1d9;">双重</div>
+              <div style="font-size:11.5px;color:#8b949e;margin-top:2px;">网表约束 + 芯片手册</div>
+            </div>
+          </div>
+        </section>
+
+        <!-- 05 硬件在环 -->
+        <section data-pane="p5" style="display:none;">
+          <div style="font-size:15px;font-weight:600;margin-bottom:4px;">真的编译、真的烧、真的把串口读回来</div>
+          <div style="font-size:12.5px;color:#8b949e;line-height:1.7;margin-bottom:14px;">
+            四项体检逐项给结论，不给“应该能跑”。右列是插着板子跑的那一次，左列是本次软件模式（未接串口）。
+          </div>
+          <div style="overflow-x:auto;">
+            <table style="width:100%;border-collapse:collapse;font-size:12.5px;background:#0f1620;">
+              <thead>
+                <tr style="color:#8b949e;font-size:11.5px;text-align:left;">
+                  <th style="padding:8px 10px;border-bottom:1px solid #243040;font-weight:500;">环节</th>
+                  <th style="padding:8px 10px;border-bottom:1px solid #243040;font-weight:500;">本次（软件模式）</th>
+                  <th style="padding:8px 10px;border-bottom:1px solid #243040;font-weight:500;">实物板那一次</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr><td style="padding:7px 10px;border-bottom:1px solid #141d28;">静态校验</td><td style="padding:7px 10px;border-bottom:1px solid #141d28;color:#3fb950;">PASS · 0 s</td><td style="padding:7px 10px;border-bottom:1px solid #141d28;color:#3fb950;">PASS · 0.00 s</td></tr>
+                <tr><td style="padding:7px 10px;border-bottom:1px solid #141d28;">编译</td><td style="padding:7px 10px;border-bottom:1px solid #141d28;color:#3fb950;">PASS · 77.01 s</td><td style="padding:7px 10px;border-bottom:1px solid #141d28;color:#3fb950;">PASS · 74.99 s</td></tr>
+                <tr><td style="padding:7px 10px;border-bottom:1px solid #141d28;">烧录</td><td style="padding:7px 10px;border-bottom:1px solid #141d28;color:#8b949e;">SKIP · 未选串口</td><td style="padding:7px 10px;border-bottom:1px solid #141d28;color:#3fb950;">PASS · 8.49 s</td></tr>
+                <tr><td style="padding:7px 10px;">串口回读</td><td style="padding:7px 10px;color:#8b949e;">SKIP · 未选串口</td><td style="padding:7px 10px;color:#3fb950;">PASS · 0.59 s</td></tr>
+              </tbody>
+            </table>
+          </div>
+          <div style="display:flex;flex-wrap:wrap;gap:10px;margin-top:14px;">
+            <div style="box-sizing:border-box;flex:1 1 210px;background:#0f1620;border:1px solid #243040;border-radius:10px;padding:11px 13px;">
+              <div style="font-size:11.5px;color:#8b949e;">固件占用</div>
+              <div style="font-size:12.5px;margin-top:4px;font-family:ui-monospace,Consolas,monospace;">272 461 B（20% flash）· 19 128 B（5% RAM）</div>
+            </div>
+            <div style="box-sizing:border-box;flex:1 1 210px;background:#0f1620;border:1px solid #243040;border-radius:10px;padding:11px 13px;">
+              <div style="font-size:11.5px;color:#8b949e;">板子</div>
+              <div style="font-size:12.5px;margin-top:4px;">ESP32-S3 rev v0.2 · CH340K（COM5）· 原生 USB（COM3）</div>
+            </div>
+            <div style="box-sizing:border-box;flex:1 1 210px;background:#0f1620;border:1px solid #243040;border-radius:10px;padding:11px 13px;">
+              <div style="font-size:11.5px;color:#8b949e;">板载灯脚实测</div>
+              <div style="font-size:12.5px;margin-top:4px;">WS2812 数据脚 = <span style="color:#2dd4bf;font-family:ui-monospace,Consolas,monospace;">GPIO38</span>（网表标 IO15，以实物为准）</div>
+            </div>
+          </div>
+        </section>
+
+        <!-- 06 运行存档 -->
+        <section data-pane="p6" style="display:none;">
+          <div style="font-size:15px;font-weight:600;margin-bottom:4px;">每一次运行都留档，事后能复盘、能复现</div>
+          <div style="font-size:12.5px;color:#8b949e;line-height:1.7;margin-bottom:14px;">
+            点「解析」就开一份存档。给模型的 prompt、当时的引脚图、生成的代码、编译日志、体检报告全在里面，回看时直接读原文，不重新生成。
+          </div>
+          <div style="display:flex;flex-wrap:wrap;gap:12px;">
+            <div style="box-sizing:border-box;flex:1 1 240px;font-family:ui-monospace,Consolas,monospace;font-size:12px;line-height:1.95;background:#080c12;border:1px solid #1b2532;border-radius:9px;padding:12px 13px;">
+              runs/20261225-084113-esp32s3/<br>
+              ├─ meta.json&nbsp;&nbsp;&nbsp;<span style="color:#6e7681;">2.5 KB 时间线</span><br>
+              ├─ parsed.json&nbsp;<span style="color:#6e7681;">681 B</span><br>
+              ├─ pinmap.html&nbsp;<span style="color:#6e7681;">12.7 KB</span><br>
+              ├─ prompt.txt&nbsp;&nbsp;<span style="color:#6e7681;">2.7 KB</span><br>
+              ├─ code.ino&nbsp;&nbsp;&nbsp;&nbsp;<span style="color:#6e7681;">932 B</span><br>
+              └─ report.html&nbsp;<span style="color:#6e7681;">7.2 KB</span>
+            </div>
+            <div style="box-sizing:border-box;flex:1 1 240px;font-size:12.5px;line-height:1.9;">
+              <div style="color:#8b949e;font-size:11.5px;margin-bottom:4px;">命令行也能查</div>
+              <div style="font-family:ui-monospace,Consolas,monospace;font-size:11.5px;background:#0f1620;border:1px solid #243040;border-radius:8px;padding:9px 11px;overflow-x:auto;">
+                pinpilot runs<br>
+                pinpilot runs --open &lt;id&gt;
+              </div>
+              <div style="color:#8b949e;font-size:11.5px;margin-top:10px;margin-bottom:4px;">界面里</div>
+              <div style="background:#0f1620;border:1px solid #243040;border-radius:8px;padding:9px 11px;">
+                点「🗂 历史运行」→ 倒序列表 → 点开即回放：阶段时间线、产物直取、代码原文
+              </div>
+            </div>
+          </div>
+          <div style="font-size:11.5px;color:#6e7681;margin-top:10px;">存档含本机绝对路径与串口日志，默认落在 runs/ 且不入库；可用 PINPILOT_RUNS_DIR 改位置。</div>
+        </section>
+
+      </div>
+    </div>
+
+    <!-- 底部：本次运行时间线 -->
+    <div style="margin-top:20px;padding-top:14px;border-top:1px solid #1b2532;">
+      <div style="display:flex;flex-wrap:wrap;justify-content:space-between;gap:6px;font-size:12px;margin-bottom:8px;">
+        <span style="color:#c9d1d9;">本次运行 · 从解析到编译通过 · <span style="font-family:ui-monospace,Consolas,monospace;color:#2dd4bf;">151.6 s</span></span>
+        <span style="color:#6e7681;">一次真实 DeepSeek 调用 + 一次真实 arduino-cli 编译</span>
+      </div>
+      <div style="display:flex;gap:2px;height:22px;border-radius:6px;overflow:hidden;">
+        <div style="width:0.4%;min-width:4px;background:#3fb950;" title="解析 0.5s"></div>
+        <div style="width:31.9%;background:#58a6ff;display:flex;align-items:center;justify-content:center;font-size:10.5px;color:#08121c;">生成 48.4 s</div>
+        <div style="width:17.2%;background:#30363d;display:flex;align-items:center;justify-content:center;font-size:10.5px;color:#8b949e;">人工确认 26 s</div>
+        <div style="width:0.4%;min-width:4px;background:#3fb950;" title="静态 0.002s"></div>
+        <div style="width:50.6%;background:#a371f7;display:flex;align-items:center;justify-content:center;font-size:10.5px;color:#0d0a16;">编译 77.0 s</div>
+      </div>
+      <div style="display:flex;flex-wrap:wrap;gap:14px;margin-top:8px;font-size:11px;color:#6e7681;">
+        <span><span style="display:inline-block;width:9px;height:9px;border-radius:2px;background:#3fb950;vertical-align:middle;margin-right:4px;"></span>解析 / 静态校验</span>
+        <span><span style="display:inline-block;width:9px;height:9px;border-radius:2px;background:#58a6ff;vertical-align:middle;margin-right:4px;"></span>模型生成</span>
+        <span><span style="display:inline-block;width:9px;height:9px;border-radius:2px;background:#30363d;vertical-align:middle;margin-right:4px;"></span>人工确认</span>
+        <span><span style="display:inline-block;width:9px;height:9px;border-radius:2px;background:#a371f7;vertical-align:middle;margin-right:4px;"></span>编译</span>
+      </div>
+    </div>
+
+  </div>
+</div>
+<script>
+(function(){
+  try{
+    var navs = document.querySelectorAll('[data-tab]');
+    var panes = document.querySelectorAll('[data-pane]');
+    if(!navs.length || !panes.length) return;
+    function show(id){
+      for(var i=0;i<navs.length;i++){
+        var on = navs[i].getAttribute('data-tab') === id;
+        navs[i].setAttribute('aria-selected', on ? 'true' : 'false');
+        navs[i].style.borderColor = on ? '#2dd4bf' : '#243040';
+        navs[i].style.background = on ? '#101a22' : '#0d141c';
+      }
+      for(var j=0;j<panes.length;j++){
+        panes[j].style.display = panes[j].getAttribute('data-pane') === id ? 'block' : 'none';
+      }
+    }
+    for(var k=0;k<navs.length;k++){
+      (function(btn){
+        btn.addEventListener('click', function(){ show(btn.getAttribute('data-tab')); });
+      })(navs[k]);
+    }
+    show('p1');
+  }catch(e){ if(window.console){ console.error(e); } }
+})();
+</script>
+</html>

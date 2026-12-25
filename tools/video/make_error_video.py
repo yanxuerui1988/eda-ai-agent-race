@@ -4,11 +4,12 @@ import os
 import re
 import subprocess
 
-ROOT = r'C:\Users\Administrator\WorkBuddy\esp32-pinpilot'
+import imageio_ffmpeg
+
+ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 TMP = os.path.join(ROOT, '.tmp_video')
 CARDS = os.path.join(TMP, 'cards')
-FF = (r'C:\Users\Administrator\AppData\Local\Programs\Python\Python313'
-      r'\Lib\site-packages\imageio_ffmpeg\binaries\ffmpeg-win-x86_64-v9.0.2.exe')
+FF = imageio_ffmpeg.get_ffmpeg_exe()
 
 SEGS = [
     ('err_intro.png',   'errvoice_1.mp3'),

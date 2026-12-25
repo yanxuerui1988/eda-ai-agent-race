@@ -7,7 +7,7 @@
 import os, subprocess, sys
 import imageio_ffmpeg
 
-ROOT = r'C:\Users\Administrator\WorkBuddy\esp32-pinpilot'
+ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 VD = os.path.join(ROOT, '.tmp_video')
 CD = os.path.join(VD, 'cards')
 FF = imageio_ffmpeg.get_ffmpeg_exe()

@@ -32,6 +32,8 @@ class CodeGenerator:
         lines = "\n".join(
             f"- 网络 {p['net']}: 芯片引脚 {p['chip_pin']} "
             f"({p['function']}, {p['direction']})"
+            + (f" → 外设 {p['peripheral']}（{p['peripheral_model']}）"
+               if p.get("peripheral") else "")
             for p in parsed["pinmux"]
         )
         sheet_block = datasheet.prompt_block(chip, parsed["pinmux"])

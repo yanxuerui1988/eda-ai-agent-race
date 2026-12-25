@@ -1,7 +1,8 @@
 import asyncio, os
 import edge_tts
 
-OUT = r'C:\Users\Administrator\WorkBuddy\esp32-pinpilot\.tmp_video'
+ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+OUT = os.path.join(ROOT, '.tmp_video')
 os.makedirs(OUT, exist_ok=True)
 
 VOICE = 'zh-CN-YunjianNeural'

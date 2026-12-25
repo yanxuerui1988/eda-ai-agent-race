@@ -9,7 +9,8 @@ from PIL import Image, ImageDraw, ImageFont
 import imageio_ffmpeg
 
 W, H, FPS = 1920, 1080, 25
-OUT = r'C:\Users\Administrator\WorkBuddy\esp32-pinpilot\.tmp_video\light_seq.mp4'
+ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+OUT = os.path.join(ROOT, '.tmp_video', 'light_seq.mp4')
 FF = imageio_ffmpeg.get_ffmpeg_exe()
 
 COLORS = [

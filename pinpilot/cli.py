@@ -45,10 +45,12 @@ def cmd_parse(args) -> int:
     out = args.out or "pinmux.csv"
     with open(out, "w", newline="", encoding="utf-8-sig") as fh:
         writer = csv.writer(fh)
-        writer.writerow(["net", "chip_pin", "component", "function", "direction"])
+        writer.writerow(["net", "chip_pin", "component", "function", "direction",
+                         "peripheral", "peripheral_model"])
         for p in parsed["pinmux"]:
             writer.writerow(
-                [p["net"], p["chip_pin"], p["component"], p["function"], p["direction"]]
+                [p["net"], p["chip_pin"], p["component"], p["function"], p["direction"],
+                 p.get("peripheral", ""), p.get("peripheral_model", "")]
             )
     print(f"[PinPilot] 识别芯片: {parsed['chip']}")
     print(f"[PinPilot] 引脚复用表已写入: {out}")
@@ -74,7 +76,7 @@ def cmd_viz(args) -> int:
     parsed = NetlistParser().parse(nl, args.chip)
     out = args.out or "pinmap.html"
     source = args.project or args.netlist or "—"
-    stats = render_pinmap(parsed, out, {"source": source})
+    stats = render_pinmap(parsed, out, {"source": source}, netlist=nl)
     print(f"[PinPilot] 引脚映射图已生成: {stats['out']}")
     print(f"[PinPilot] 芯片={stats['chip']} 引脚={stats['pins']} "
           f"风险={stats['issues']}（阻断 {stats['errors']} / 待确认 {stats['warnings']}）")
@@ -218,7 +220,8 @@ def cmd_run(args) -> int:
     run.stage("parse", "pass", f"芯片 {parsed['chip']} / 引脚 {len(parsed['pinmux'])} 条")
     try:
         run.write("pinmap.html", "")  # 先占位，下面写真实内容
-        render_pinmap(parsed, os.path.join(run.dir, "pinmap.html"), meta={"run": run.id})
+        render_pinmap(parsed, os.path.join(run.dir, "pinmap.html"),
+                      meta={"run": run.id}, netlist=nl)
     except Exception as exc:  # noqa: BLE001 — 可视化失败不该拖垮闭环
         run.stage("pinmap", "skip", f"引脚图生成失败：{type(exc).__name__}")
 

@@ -5,7 +5,7 @@ import os
 from PIL import Image, ImageDraw, ImageFont
 import edge_tts
 
-ROOT = r'C:\Users\Administrator\WorkBuddy\esp32-pinpilot'
+ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 TMP = os.path.join(ROOT, '.tmp_video')
 CARDS = os.path.join(TMP, 'cards')
 W, H = 1920, 1080

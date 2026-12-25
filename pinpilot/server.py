@@ -12,11 +12,15 @@
                                     读工程/网表 → 解析 → 生成 pinmap.html
     GET  /api/generate?model=&goal= 用上一步的解析结果调模型生成固件（SSE 进度）
     GET  /api/verify?port=          静态→编译→烧录→串口四阶段（SSE 逐阶段进度）
+    GET  /api/repair?model=&rounds= 结构化错误回灌自动改版（SSE 逐轮展示失败→回灌→重试）
     GET  /api/serial?port=&seconds= 实时串口日志（SSE，逐行推送）
     GET  /api/artifact?kind=pinmap|report
                                     返回已生成的单文件 HTML（供 iframe 预览）
+    GET  /api/matrix                多厂商 × 三案例实测矩阵（离线单文件 HTML）
+    GET  /api/replay?id=            复用存档 parsed.json 开一次新运行
 
-状态放在进程内 STATE 里：解析结果、生成代码、产物路径。单机单人使用，够用且简单。
+状态放在进程内 STATE 里，由 _STATE_LOCK 保护；同一时刻只允许一个长任务占用
+生成/验证/修复/串口通道（_begin_job / _end_job），避免并发串台。
 """
 
 from __future__ import annotations
@@ -25,6 +29,7 @@ import json
 import os
 import shutil
 import tempfile
+import threading
 import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from typing import Any, Dict, Optional
@@ -32,13 +37,16 @@ from urllib.parse import parse_qs, urlparse
 
 from .codegen import CodeGenerator
 from .eda_bridge import EDABridge, EDABridgeError
+from .matrix import build_html as build_matrix_html
 from .netlist_parser import NetlistParser
 from .report import render_report
+from .repair import build_repair_prompt, parse_stage_logs
 from .runs import Run, list_runs, runs_root, summarize
 from .verifier import Verifier
 from .viz import render_pinmap
 
 STATE: Dict[str, Any] = {}
+_STATE_LOCK = threading.RLock()
 DEFAULT_GOAL = "根据引脚复用表生成外设驱动，并打印 PINPilot_OK 验证标记"
 ALLOWED_EXTS = (".json", ".eprj", ".eprj2", ".eprj3", ".elib", ".net")
 
@@ -66,9 +74,60 @@ def _check_path(path: str) -> str:
 
 
 def _tmpdir() -> str:
-    if not STATE.get("tmpdir") or not os.path.isdir(STATE["tmpdir"]):
-        STATE["tmpdir"] = tempfile.mkdtemp(prefix="pinpilot_web_")
-    return STATE["tmpdir"]
+    with _STATE_LOCK:
+        if not STATE.get("tmpdir") or not os.path.isdir(STATE["tmpdir"]):
+            STATE["tmpdir"] = tempfile.mkdtemp(prefix="pinpilot_web_")
+        return STATE["tmpdir"]
+
+
+def _begin_job(name: str) -> bool:
+    """同一时刻只允许一个长任务占用全局 STATE（生成/验证/修复/串口）。"""
+    with _STATE_LOCK:
+        if STATE.get("busy"):
+            return False
+        STATE["busy"] = name
+        return True
+
+
+def _end_job() -> None:
+    with _STATE_LOCK:
+        STATE["busy"] = None
+
+
+def _commit_parsed(parsed: Dict[str, Any], netlist_data: Dict[str, Any],
+                   source: str, entry: str = "web") -> Dict[str, Any]:
+    """把一次解析结果落图、落存档、写入当前状态（解析/复跑共用）。"""
+    pinmap_path = os.path.join(_tmpdir(), "pinmap.html")
+    stats = render_pinmap(parsed, pinmap_path, {"source": source}, netlist=netlist_data)
+
+    # 每次重新解析＝开一次新运行，全过程落 runs/<id>/，供事后回看与复现
+    run = Run.create(
+        chip=str(parsed.get("chip") or ""), provider="", model="",
+        goal=STATE.get("goal") or DEFAULT_GOAL, source=source, entry=entry,
+    )
+    run.write("parsed.json", parsed)
+    try:
+        with open(pinmap_path, encoding="utf-8") as fh:
+            run.write("pinmap.html", fh.read())
+    except OSError:
+        pass
+    run.stage("parse", "pass",
+              f"芯片 {parsed.get('chip')} / 引脚 {len(parsed.get('pinmux') or [])} 条 / {source}"
+              + ("（复用存档）" if entry == "replay" else ""))
+
+    with _STATE_LOCK:
+        STATE.update({
+            "parsed": parsed,
+            "source": source,
+            "pinmap": pinmap_path,
+            "pinmap_stats": stats,
+            "report": None,
+            "code": None,
+            "code_path": None,
+            "verify": None,
+            "run": run,
+        })
+    return parsed
 
 
 def _load_parsed(project: str = "", netlist: str = "", chip: Optional[str] = None) -> Dict[str, Any]:
@@ -87,35 +146,7 @@ def _load_parsed(project: str = "", netlist: str = "", chip: Optional[str] = Non
         source = netlist
 
     parsed = NetlistParser().parse(netlist_data, chip or None)
-    pinmap_path = os.path.join(_tmpdir(), "pinmap.html")
-    stats = render_pinmap(parsed, pinmap_path, {"source": source})
-
-    # 每次重新解析＝开一次新运行，全过程落 runs/<id>/，供事后回看与复现
-    run = Run.create(
-        chip=str(parsed.get("chip") or ""), provider="", model="",
-        goal=STATE.get("goal") or DEFAULT_GOAL, source=source, entry="web",
-    )
-    run.write("parsed.json", parsed)
-    try:
-        with open(pinmap_path, encoding="utf-8") as fh:
-            run.write("pinmap.html", fh.read())
-    except OSError:
-        pass
-    run.stage("parse", "pass",
-              f"芯片 {parsed.get('chip')} / 引脚 {len(parsed.get('pinmux') or [])} 条 / {source}")
-
-    STATE.update({
-        "parsed": parsed,
-        "source": source,
-        "pinmap": pinmap_path,
-        "pinmap_stats": stats,
-        "report": None,
-        "code": None,
-        "code_path": None,
-        "verify": None,
-        "run": run,
-    })
-    return parsed
+    return _commit_parsed(parsed, netlist_data, source)
 
 
 # ---------------------------------------------------------------------------
@@ -183,12 +214,18 @@ class Handler(BaseHTTPRequestHandler):
                 self._api_generate(qs)
             elif path == "/api/verify":
                 self._api_verify(qs)
+            elif path == "/api/repair":
+                self._api_repair(qs)
             elif path == "/api/serial":
                 self._api_serial(qs)
             elif path == "/api/artifact":
                 self._api_artifact(qs)
             elif path == "/api/state":
                 self._api_state()
+            elif path == "/api/matrix":
+                self._html(build_matrix_html())
+            elif path == "/api/replay":
+                self._api_replay(qs)
             elif path == "/api/runs":
                 self._api_runs()
             elif path == "/api/run":
@@ -223,6 +260,7 @@ class Handler(BaseHTTPRequestHandler):
             "source": STATE.get("source"),
             "has_code": bool(STATE.get("code")),
             "verify": STATE.get("verify"),
+            "busy": STATE.get("busy"),
             "run": run.id if run else None,
             "run_dir": run.dir if run else None,
         })
@@ -243,6 +281,15 @@ class Handler(BaseHTTPRequestHandler):
         })
 
     def _api_generate(self, qs: Dict[str, list]) -> None:
+        if not _begin_job("generate"):
+            self._json({"error": f"已有任务运行中：{STATE.get('busy')}，请稍候"}, 409)
+            return
+        try:
+            self._generate_impl(qs)
+        finally:
+            _end_job()
+
+    def _generate_impl(self, qs: Dict[str, list]) -> None:
         model = _one(qs, "model") or "deepseek"
         goal = _one(qs, "goal") or DEFAULT_GOAL
         try:
@@ -307,6 +354,15 @@ class Handler(BaseHTTPRequestHandler):
         self._sse("done", {})
 
     def _api_verify(self, qs: Dict[str, list]) -> None:
+        if not _begin_job("verify"):
+            self._json({"error": f"已有任务运行中：{STATE.get('busy')}，请稍候"}, 409)
+            return
+        try:
+            self._verify_impl(qs)
+        finally:
+            _end_job()
+
+    def _verify_impl(self, qs: Dict[str, list]) -> None:
         code = STATE.get("code")
         parsed = STATE.get("parsed") or {}
         if not code or not STATE.get("code_path"):
@@ -438,6 +494,15 @@ class Handler(BaseHTTPRequestHandler):
         self._sse("done", {})
 
     def _api_serial(self, qs: Dict[str, list]) -> None:
+        if not _begin_job("serial"):
+            self._json({"error": f"已有任务运行中：{STATE.get('busy')}，请稍候"}, 409)
+            return
+        try:
+            self._serial_impl(qs)
+        finally:
+            _end_job()
+
+    def _serial_impl(self, qs: Dict[str, list]) -> None:
         port = _one(qs, "port")
         seconds = float(_one(qs, "seconds") or "15")
         if not port:
@@ -448,6 +513,7 @@ class Handler(BaseHTTPRequestHandler):
             import serial  # type: ignore
         except ImportError:
             self._sse("error", {"msg": "未安装 pyserial"})
+            self._sse("done", {})
             return
         try:
             with serial.Serial(port, int(os.getenv("PINPILOT_BAUD", "115200")), timeout=1) as ser:
@@ -460,6 +526,156 @@ class Handler(BaseHTTPRequestHandler):
                 self._sse("log", {"msg": "监听结束"})
         except Exception as exc:  # noqa: BLE001
             self._sse("error", {"msg": f"串口打开失败: {exc}"})
+        self._sse("done", {})
+
+    def _api_replay(self, qs: Dict[str, list]) -> None:
+        """一键复跑：复用存档里的 parsed.json 开一次新运行，免去重开 EDA 工程。"""
+        run = Run.load(_one(qs, "id"))
+        if not run:
+            self._json({"error": "未找到该存档"}, 404)
+            return
+        raw = run.read("parsed.json")
+        if not raw:
+            self._json({"error": "该存档没有 parsed.json，无法复跑"}, 400)
+            return
+        try:
+            parsed = json.loads(raw)
+            netlist_data = {
+                "meta": {"source": f"replay:{run.id}", "format": "parsed.json"},
+                "components": [], "nets": [],
+            }
+            # 用存档里的引脚表重建最小网表视图，供网表级风险联查（缺失字段不阻断）
+            for row in parsed.get("pinmux", []):
+                netlist_data["nets"].append({
+                    "name": row["net"],
+                    "pins": [{"component": row.get("component", ""), "pin": row["chip_pin"]}],
+                })
+            chip = _one(qs, "chip") or None
+            if chip:
+                parsed["chip"] = chip
+            out = _commit_parsed(parsed, netlist_data, f"replay:{run.id}", entry="replay")
+            self._json({
+                "chip": out.get("chip"),
+                "pins": len(out.get("pinmux", [])),
+                "run": STATE.get("run").id if STATE.get("run") else None,
+                "source": STATE.get("source"),
+            })
+        except (ValueError, json.JSONDecodeError, OSError) as exc:
+            self._json({"error": f"复跑失败: {exc}"}, 400)
+
+    def _api_repair(self, qs: Dict[str, list]) -> None:
+        """结构化错误回灌自动改版：每轮把编译/静态错误拆结构化后交回模型重写并重验。"""
+        if not _begin_job("repair"):
+            self._json({"error": f"已有任务运行中：{STATE.get('busy')}，请稍候"}, 409)
+            return
+        try:
+            self._repair_impl(qs)
+        finally:
+            _end_job()
+
+    def _repair_impl(self, qs: Dict[str, list]) -> None:
+        code = STATE.get("code")
+        code_path = STATE.get("code_path")
+        parsed = STATE.get("parsed") or {}
+        if not code or not code_path or not parsed:
+            self._json({"error": "还没有生成代码，先跑 /api/generate"}, 400)
+            return
+        try:
+            rounds = max(1, min(3, int(_one(qs, "rounds") or "2")))
+        except ValueError:
+            rounds = 2
+        model = _one(qs, "model") or STATE.get("run").meta.get("provider") or "deepseek"
+        port = _one(qs, "port") or None
+        run = STATE.get("run")
+
+        self._sse_start()
+        self._sse("stage", {"stage": "repair", "status": "running"})
+        gen = CodeGenerator(model)
+        verifier = Verifier(port=port)
+        cur_code = code
+        final_result: Dict[str, Any] = {}
+        final_ok = False
+        try:
+            for idx in range(rounds + 1):
+                self._sse("log", {"msg": f"第 {idx} 轮验证开始…", "level": "hi"})
+                result = verifier.verify(cur_code, parsed, code_path)
+                diags = parse_stage_logs(result.get("stages", []))
+                final_result = result
+                final_ok = bool(result.get("ok"))
+                self._sse("round", {
+                    "index": idx, "ok": final_ok,
+                    "stages": [{"stage": s["stage"],
+                                "status": "skip" if s["skipped"] else ("pass" if s["ok"] else "fail"),
+                                "duration": s["duration"], "errors": s["errors"]}
+                               for s in result["stages"]],
+                    "errors": [d.to_dict() for d in diags],
+                })
+                for s in result["stages"]:
+                    status = "skip" if s["skipped"] else ("pass" if s["ok"] else "fail")
+                    self._sse("stage", {"stage": f"r{idx}-{s['stage']}", "status": status})
+                    self._sse("log", {"msg": f"  {s['stage']} → {status.upper()} {s['duration']:.2f}s",
+                                      "level": "ok" if status == "pass" else ("err" if status == "fail" else "")})
+                if run:
+                    for s in result["stages"]:
+                        status = "skip" if s["skipped"] else ("pass" if s["ok"] else "fail")
+                        run.stage(f"r{idx}-{s['stage']}", status,
+                                  (s.get("log") or "")[-300:], s.get("duration"),
+                                  [str(e) for e in s.get("errors") or []])
+                if final_ok:
+                    self._sse("log", {"msg": f"第 {idx} 轮通过，闭环完成 ✓", "level": "ok"})
+                    break
+                if idx >= rounds or not diags:
+                    self._sse("log", {"msg": "无可回灌的结构化错误或已达轮数上限", "level": "err"})
+                    break
+                prompt = build_repair_prompt(
+                    cur_code, diags, parsed, expect_tag=getattr(verifier, "expect_tag", ""))
+                classes = sorted({d.code for d in diags})
+                self._sse("repair", {
+                    "index": idx, "errors": len(diags), "classes": classes,
+                    "prompt": prompt[:600],
+                })
+                self._sse("log", {"msg": f"结构化错误 {len(diags)} 条（{', '.join(classes)}）"
+                                         f"回灌 {model}，请求最小改动…", "level": "hi"})
+                if run:
+                    run.stage(f"r{idx}-repair", "running",
+                              f"{len(diags)} 条结构化错误回灌：{', '.join(classes)}")
+                try:
+                    cur_code = gen.generate_raw(prompt, parsed.get("chip", ""))
+                except Exception as exc:  # noqa: BLE001
+                    self._sse("error", {"msg": f"修复生成失败: {exc}"})
+                    if run:
+                        run.stage(f"r{idx}-repair", "fail", str(exc))
+                    break
+                with open(code_path, "w", encoding="utf-8") as fh:
+                    fh.write(cur_code)
+                with _STATE_LOCK:
+                    STATE["code"] = cur_code
+                self._sse("code", {"code": cur_code, "round": idx + 1})
+                self._sse("log", {"msg": f"改版固件已就绪（{len(cur_code.splitlines())} 行），进入下一轮验证"})
+        finally:
+            report_path = os.path.join(_tmpdir(), "report.html")
+            render_report(final_result or {"ok": False, "stages": [], "errors": []},
+                          parsed, report_path, {
+                              "netlist": STATE.get("source") or "—",
+                              "code": code_path,
+                              "port": port or "未指定",
+                              "mode": "结构化错误回灌自动改版",
+                          })
+            with _STATE_LOCK:
+                STATE["code"] = cur_code
+                STATE["report"] = report_path
+                STATE["verify"] = final_result or STATE.get("verify")
+            try:
+                with open(report_path, encoding="utf-8") as fh:
+                    if run:
+                        run.write("report.html", fh.read())
+            except OSError:
+                pass
+            if run:
+                run.finish(final_ok)
+
+        self._sse("result", {"ok": final_ok,
+                             "errors": final_result.get("errors", [])})
         self._sse("done", {})
 
     def _api_artifact(self, qs: Dict[str, list]) -> None:
@@ -618,7 +834,9 @@ UI_HTML = """<!DOCTYPE html>
   .detailbox{border:1px solid var(--line);border-radius:10px;padding:12px;background:#0f1620}
   .detailbox h4{margin:0 0 8px;font-size:13px;color:var(--text)}
   .tl{margin:6px 0 0;padding:0;list-style:none;font-size:12px}
-  .tl li{display:flex;gap:8px;padding:5px 0;border-bottom:1px dashed #1b2532;align-items:baseline}
+  .tl li{display:flex;flex-wrap:wrap;gap:8px;padding:5px 0;
+      border-bottom:1px dashed #1b2532;align-items:baseline}
+  .tl li .repaircard{flex:1 1 100%;margin:4px 0 2px}
   .tl li span.t{color:var(--muted);width:62px;flex:0 0 auto;font-family:ui-monospace,Consolas,monospace}
   .tl li span.n{width:70px;flex:0 0 auto;color:var(--text)}
   .tl li span.s{width:42px;flex:0 0 auto;font-size:11px}
@@ -633,6 +851,12 @@ UI_HTML = """<!DOCTYPE html>
       white-space:pre-wrap;word-break:break-word;margin:0}
   .runid{font-family:ui-monospace,Consolas,monospace;font-size:10.5px;color:var(--muted);
       margin-top:10px;line-height:1.5;word-break:break-all}
+  .rcard .replay{width:auto;padding:4px 10px;font-size:11px;margin-top:8px;
+      border-color:rgba(45,212,191,.4);color:var(--accent)}
+  .tl li.repair span.s{color:var(--accent)}
+  .repaircard{border:1px solid rgba(45,212,191,.35);background:#0e1a22;border-radius:8px;
+      padding:8px 10px;margin-top:8px;font-size:11.5px;line-height:1.55;color:var(--accent)}
+  .step.repairing .dot{background:var(--accent);animation:pulse 1s infinite}
 </style>
 </head>
 <body>
@@ -677,8 +901,10 @@ UI_HTML = """<!DOCTYPE html>
       <button id="btnParse" class="primaryb">1 · 解析网表，出引脚图</button>
       <button id="btnGen">2 · 调模型生成固件</button>
       <button id="btnVerify">3 · 编译 / 烧录 / 串口验证</button>
+      <button id="btnRepair">4 · 失败自动修复（结构化错误回灌）</button>
       <button id="btnSerial">串口监视 15 秒</button>
       <button id="btnHist">🗂 历史运行（回看输入、产物、时间线）</button>
+      <button id="btnMatrix">📊 多厂商实测矩阵（5 家 × 3 案例）</button>
     </div>
 
     <div class="steps">
@@ -751,6 +977,11 @@ function setStep(stage, status){
 function resetSteps(){
   ['static','compile','upload','serial'].forEach(function(s){ setStep(s, ''); });
 }
+var ACTIONS = ['btnParse','btnGen','btnVerify','btnRepair','btnSerial'];
+function setBusy(on){
+  ACTIONS.forEach(function(id){ if($(id)) $(id).disabled = !!on; });
+  if(on){ setRun('运行中', ''); }
+}
 
 // 串口列表
 fetch('/api/ports').then(function(r){ return r.json(); }).then(function(d){
@@ -778,7 +1009,7 @@ function srcParams(){
 // 1 解析
 $('btnParse').onclick = function(){
   var btn = this;
-  btn.disabled = true;
+  setBusy(true);
   setRun('解析中', '');
   log('解析网表：' + $('src').value.trim(), 'hi');
   fetch('/api/parse?' + srcParams())
@@ -794,14 +1025,14 @@ $('btnParse').onclick = function(){
       loadRuns();
     })
     .catch(function(e){ log('请求异常：' + e, 'err'); })
-    .then(function(){ btn.disabled = false; });
+    .then(function(){ setBusy(false); });
 };
 
 // 2 生成（SSE）
 $('btnGen').onclick = function(){
   var btn = this;
   logEl.innerHTML = '';
-  btn.disabled = true;
+  setBusy(true);
   resetSteps();
   setRun('生成中', '');
   var url = '/api/generate?' + srcParams()
@@ -820,16 +1051,16 @@ $('btnGen').onclick = function(){
     if(ev.data){ log('错误：' + JSON.parse(ev.data).msg, 'err'); }
     setRun('生成失败', 'bad');
   });
-  es.addEventListener('done', function(){ es.close(); btn.disabled = false; loadRuns(); });
+  es.addEventListener('done', function(){ es.close(); setBusy(false); loadRuns(); });
   es.onerror = function(){
-    if(es.readyState === 2){ es.close(); btn.disabled = false; }
+    if(es.readyState === 2){ es.close(); setBusy(false); }
   };
 };
 
 // 3 验证（SSE）
 $('btnVerify').onclick = function(){
   var btn = this;
-  btn.disabled = true;
+  setBusy(true);
   resetSteps();
   setRun('验证中', '');
   log('开始验证：静态 → 编译 → 烧录 → 串口', 'hi');
@@ -857,21 +1088,70 @@ $('btnVerify').onclick = function(){
     if(ev.data){ log('错误：' + JSON.parse(ev.data).msg, 'err'); }
   });
   es.addEventListener('done', function(){
-    es.close(); btn.disabled = false;
+    es.close(); setBusy(false);
     $('reportLink').href = '/api/artifact?kind=report&t=' + Date.now();
     loadRuns();
   });
   es.onerror = function(){
-    if(es.readyState === 2){ es.close(); btn.disabled = false; }
+    if(es.readyState === 2){ es.close(); setBusy(false); }
   };
 };
+
+// 4 结构化错误回灌自动改版（SSE，逐轮显示失败 → 回灌 → 重试）
+$('btnRepair').onclick = function(){
+  if(!$('code').textContent || $('code').textContent.indexOf('点「2') === 0){
+    log('先跑第 2 步生成固件，再执行自动修复', 'err'); return;
+  }
+  setBusy(true);
+  resetSteps();
+  setRun('自动修复中', '');
+  log('启动结构化错误回灌：失败 → 抽取错误 → 重写 → 重验', 'hi');
+  var es = new EventSource('/api/repair?model=' + encodeURIComponent($('model').value)
+      + '&port=' + encodeURIComponent($('port').value) + '&rounds=2');
+  es.addEventListener('round', function(ev){
+    var d = JSON.parse(ev.data);
+    log('■ 第 ' + d.index + ' 轮：' + (d.ok ? 'PASS' : 'FAIL')
+        + '（结构化错误 ' + (d.errors || []).length + ' 条）', d.ok ? 'ok' : 'err');
+    (d.errors || []).slice(0, 5).forEach(function(e){
+      log('    [' + e.stage + '/' + e.code + '] ' + e.message.slice(0, 110), 'err');
+    });
+  });
+  es.addEventListener('repair', function(ev){
+    var d = JSON.parse(ev.data);
+    log('↻ 错误 ' + d.errors + ' 条（' + (d.classes || []).join(', ')
+        + '）回灌模型，请求最小改动重生成…', 'hi');
+  });
+  es.addEventListener('code', function(ev){
+    var d = JSON.parse(ev.data);
+    $('code').textContent = d.code;
+    $('codeInfo').textContent = d.code.split('\\n').length + ' 行 · 修复第 ' + d.round + ' 版';
+    log('改版固件已写入（' + d.code.split('\\n').length + ' 行）', 'ok');
+  });
+  es.addEventListener('error', function(ev){
+    if(ev.data){ log('错误：' + JSON.parse(ev.data).msg, 'err'); }
+  });
+  es.addEventListener('result', function(ev){
+    var d = JSON.parse(ev.data);
+    log(d.ok ? '自动修复闭环通过 ✓' : '自动修复后仍未通过，请查看体检报告',
+        d.ok ? 'ok' : 'err');
+    setRun(d.ok ? '修复通过' : '修复未通过', d.ok ? 'ok' : 'bad');
+  });
+  es.addEventListener('done', function(){
+    es.close(); setBusy(false);
+    $('reportLink').href = '/api/artifact?kind=report&t=' + Date.now();
+    loadRuns();
+  });
+  es.onerror = function(){
+    if(es.readyState === 2){ es.close(); setBusy(false); }
+  };
+};
+$('btnMatrix').onclick = function(){ window.open('/api/matrix', '_blank'); };
 
 // 串口监视
 $('btnSerial').onclick = function(){
   var port = $('port').value;
   if(!port){ log('先在「串口」里选一个端口', 'err'); return; }
-  var btn = this;
-  btn.disabled = true;
+  setBusy(true);
   log('监听 ' + port + ' 15 秒…', 'hi');
   var es = new EventSource('/api/serial?port=' + encodeURIComponent(port) + '&seconds=15');
   es.addEventListener('line', function(ev){
@@ -882,9 +1162,9 @@ $('btnSerial').onclick = function(){
   es.addEventListener('error', function(ev){
     if(ev.data){ log('错误：' + JSON.parse(ev.data).msg, 'err'); }
   });
-  es.addEventListener('done', function(){ es.close(); btn.disabled = false; });
+  es.addEventListener('done', function(){ es.close(); setBusy(false); });
   es.onerror = function(){
-    if(es.readyState === 2){ es.close(); btn.disabled = false; }
+    if(es.readyState === 2){ es.close(); setBusy(false); }
   };
 };
 
@@ -930,6 +1210,24 @@ function runCard(r){
       + ' · 入口 ' + (r.entry || '—')
       + (r.source ? '\\n' + r.source : '');
   c.appendChild(m);
+  var rp = el('button', 'replay', '↻ 一键复跑（复用该次引脚表）');
+  rp.onclick = function(ev){
+    ev.stopPropagation();
+    setBusy(true);
+    log('复跑存档 ' + r.id + ' 的解析结果…', 'hi');
+    fetch('/api/replay?id=' + encodeURIComponent(r.id)).then(function(resp){ return resp.json(); })
+      .then(function(d){
+        setBusy(false);
+        if(d.error){ log('复跑失败：' + d.error, 'err'); return; }
+        log('已载入存档引脚表：' + d.chip + ' · ' + d.pins + ' 引脚；新存档 runs/' + d.run, 'ok');
+        $('parseInfo').textContent = d.chip + ' · ' + d.pins + ' 引脚（复跑）';
+        $('pinmap').src = '/api/artifact?kind=pinmap&t=' + Date.now();
+        $('runId').textContent = '本次存档：runs/' + d.run;
+        $('hist').classList.remove('open');
+        loadRuns();
+      }).catch(function(e){ setBusy(false); log('复跑异常：' + e, 'err'); });
+  };
+  c.appendChild(rp);
   c.onclick = function(){ showRun(r.id, c); };
   return c;
 }
@@ -951,7 +1249,9 @@ function showRun(id, cardEl){
       + (meta.commit ? ' · commit ' + meta.commit : '') + ' · ' + (meta.duration || 0) + 's'));
     var tl = el('ul', 'tl');
     (meta.stages || []).forEach(function(st){
-      var li = el('li', st.status || '');
+      var cls = st.status || '';
+      if(String(st.name || '').indexOf('repair') >= 0 && cls === 'running') cls = 'repair';
+      var li = el('li', cls);
       li.appendChild(el('span', 't', String(st.at || '').slice(11, 19)));
       li.appendChild(el('span', 'n', st.name || ''));
       li.appendChild(el('span', 's', String(st.status || '').toUpperCase()));
@@ -962,6 +1262,10 @@ function showRun(id, cardEl){
       info.style.fontSize = '11.5px';
       li.appendChild(info);
       tl.appendChild(li);
+      if(String(st.name || '').indexOf('repair') >= 0 && (st.errors || []).length){
+        var rc = el('div', 'repaircard', '回灌错误：' + st.errors.slice(0, 3).join(' ｜ '));
+        li.appendChild(rc);
+      }
     });
     wrap.appendChild(tl);
     var arts = el('div', 'arts');

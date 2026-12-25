@@ -4,7 +4,8 @@ import os
 from PIL import Image, ImageDraw, ImageFont
 
 W, H = 1920, 1080
-OUT = r'C:\Users\Administrator\WorkBuddy\esp32-pinpilot\.tmp_video\cards'
+ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+OUT = os.path.join(ROOT, '.tmp_video', 'cards')
 os.makedirs(OUT, exist_ok=True)
 
 BG = (11, 14, 20)

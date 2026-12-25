@@ -11,7 +11,7 @@ import os
 from PIL import Image, ImageDraw, ImageFont
 
 W, H = 1920, 1080
-ROOT = r'C:\Users\Administrator\WorkBuddy\esp32-pinpilot'
+ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 OUT = os.path.join(ROOT, '.tmp_video', 'cards')
 os.makedirs(OUT, exist_ok=True)
 
@@ -54,7 +54,7 @@ def draw_lines(d, lines, y0=150, lh=46, x=72):
     return y
 
 
-PS = 'PS C:\\Users\\Administrator\\WorkBuddy\\esp32-pinpilot>'
+PS = 'PS esp32-pinpilot>'
 
 
 # ---------- 卡 1：静态校验拦下幻觉引脚 ----------
@@ -78,7 +78,7 @@ raw2 = open(os.path.join(ROOT, '.tmp_video', 'compile_err.txt'),
             encoding='utf-8-sig', errors='ignore').read().splitlines()
 keep2 = [ln.strip() for ln in raw2 if ('error:' in ln or 'Error during build' in ln)]
 # 原始报错带完整绝对路径，整行会超出一屏；只把路径前缀折叠成 ...，错误文本本身不改。
-keep2 = [ln.replace('C:\\Users\\Administrator\\WorkBuddy', '...') for ln in keep2]
+keep2 = [ln.replace(ROOT, '...') for ln in keep2]
 lines2 = [
     (PS, YELLOW),
     ('  arduino-cli compile --fqbn esp32:esp32:esp32s3 .tmp_video\\err_repro', CYAN),
