@@ -26,7 +26,7 @@
 | 同上（当时未收紧的口径） | 15/15，**仅作历史对照** | `docs/provider_bench.json` |
 | 网表目标脚被模型采用 | **3/10 组**（case2 3/5、case1 **0/5**、case3 无目标脚） | 同上，字段 `goal_covered / goal_pins` |
 | 真实编译（无实物板也能编） | case2 **4/5**、case3 **4/5**，固件 **236 436–241 176 B** | `docs/compile_case2.json`、`docs/compile_case3.json` |
-| 上板 + 串口回读 | **2 项 PASS**：① 小智 8 脚（I2C `0x3C`、麦 RMS、喇叭音调、`PINPILOT_8PIN_OK`）；② **Case2 DeepSeek 固件在 ESP-01 模组**（ESP8266EX/1MB）编译 80.64s + 烧录 33.58s + 回读 `IP: 192.168.1.252` + `PINPilot_OK:WIFI`（Wi-Fi 真连上才打印）；注意 Case2 上板载体是 ESP-01 而非 ESP-12F 原模组，仅 DeepSeek 一份 | `docs/pinmap_xiaozhi_8pin.html`、`hil/xiaozhi_8pin_test/`、`docs/report_case2_hil_esp01.json` |
+| 上板 + 串口回读 | **2 项 PASS + 1 项仅握手**：① 小智 8 脚（I2C `0x3C`、麦 RMS、喇叭音调、`PINPILOT_8PIN_OK`）；② **Case2 DeepSeek 固件在 ESP-01 模组**（ESP8266EX/1MB）编译 80.64s + 烧录 33.58s + 回读 `IP: 192.168.1.252` + `PINPilot_OK:WIFI`（Wi-Fi 真连上才打印）；③ Case3 DeepSeek 固件同板编译 13.59s + 烧录 26.93s + 回读 `PINPilot_OK:AT`，但 AT 交互语义不成立（自己发 AT 等 OK），不算配网成功。注意 Case2/Case3 上板载体是 ESP-01 而非 ESP-12F 原模组，且各只上了 DeepSeek 一份 | `docs/pinmap_xiaozhi_8pin.html`、`hil/xiaozhi_8pin_test/`、`docs/report_case2_hil_esp01.json`、`docs/report_case3_hil_esp01.json` |
 | 离线回归 | **91 项全过**（`PINPILOT_MOCK=1 pytest tests -q`） | 本地一条命令 |
 | 修复守门是否真拦 | **3/3 符合预期**（删无关宏→拦、换引脚实参→拦、只改报错符号→放行） | `docs/guard_evidence.txt`（`python tools/guard_demo.py`） |
 
