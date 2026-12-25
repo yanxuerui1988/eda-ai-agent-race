@@ -1,0 +1,60 @@
+{
+  "ok": false,
+  "chip": "esp01",
+  "stages": [
+    {
+      "stage": "static",
+      "ok": false,
+      "skipped": false,
+      "errors": [
+        "[手册] ESP-01 (ESP8266 模组) 上没有 GPIO15 这颗脚（GND），模型编造了引脚号"
+      ],
+      "log": "",
+      "duration": 0.005,
+      "warnings": [
+        "[N07] [手册] GPIO2 是 strapping 脚（启动模式辅助（上电须为高，模组上已有上拉）），作输出/双向时上电瞬间电平由外部电路决定（NET_LED）",
+        "[N07] [手册] GPIO0 是 strapping 脚（启动模式选择（拉低进下载模式，运行须为高）），作输出/双向时上电瞬间电平由外部电路决定（WIFI_STATUS）",
+        "[N08] [手册] GPIO2：可用于输出，但上电瞬间不能为低",
+        "[N08] [手册] GPIO0：同时是 GPIO0，也是下载模式选择脚",
+        "[X01] [交叉] 网表外设脚 GPIO15（LED / LED-TH_BD4.0-P2.54-FD_RED / GND）在生成代码里没有出现，对应功能可能未实现"
+      ]
+    },
+    {
+      "stage": "compile",
+      "ok": true,
+      "skipped": false,
+      "errors": [],
+      "log": "\n\u001b[92mUsed library\u001b[0m \u001b[92mVersion\u001b[0m \u001b[90mPath\u001b[0m\n\u001b[93mESP8266WiFi\u001b[0m  1.0     \u001b[90mD:\\mixly2.0\\arduino-cli\\Arduino15\\packages\\esp8266\\hardware\\esp8266\\3.1.1\\libraries\\ESP8266WiFi\u001b[0m\n\n\u001b[92mUsed platform\u001b[0m   \u001b[92mVersion\u001b[0m \u001b[90mPath\u001b[0m\n\u001b[93mesp8266:esp8266\u001b[0m 3.1.1   \u001b[90mD:\\mixly2.0\\arduino-cli\\Arduino15\\packages\\esp8266\\hardware\\esp8266\\3.1.1\u001b[0m\n",
+      "duration": 80.64,
+      "warnings": []
+    },
+    {
+      "stage": "upload",
+      "ok": true,
+      "skipped": false,
+      "errors": [],
+      "log": "esptool.py v3.0\nSerial port COM4\nConnecting....\nChip is ESP8266EX\nFeatures: WiFi\nCrystal is 26MHz\nMAC: f4:cf:a2:e3:bf:e7\nUploading stub...\nRunning stub...\nStub running...\nConfiguring flash size...\nAuto-detected Flash size: 1MB\nCompressed 272976 bytes to 200742...\nWriting at 0x00000000... (7 %)\nWriting at 0x00004000... (15 %)\nWriting at 0x00008000... (23 %)\nWriting at 0x0000c000... (30 %)\nWriting at 0x00010000... (38 %)\nWriting at 0x00014000... (46 %)\nWriting at 0x00018000... (53 %)\nWriting at 0x0001c000... (61 %)\nWriting at 0x00020000... (69 %)\nWriting at 0x00024000... (76 %)\nWriting at 0x00028000... (84 %)\nWriting at 0x0002c000... (92 %)\nWriting at 0x00030000... (100 %)\nWrote 272976 bytes (200742 compressed) at 0x00000000 in 17.7 seconds (effective 123.6 kbit/s)...\nHash of data verified.\n\nLeaving...\nHard resetting via RTS pin...\nNew upload port: COM4 (serial)\n",
+      "duration": 33.582,
+      "warnings": []
+    },
+    {
+      "stage": "serial",
+      "ok": true,
+      "skipped": false,
+      "errors": [],
+      "log": "{l\u0000l|\u0000l|\u0003\u0004\u0004\f\u0004l\u0004c|ǃ\u0003\u0013rc\fb'olno\fc\u001cpćlrl{lpg\u0010\u0003\f\u0004\fd\u0004\u0004\f\fb\fg|\u0003\f\u001c\f#'n\u0000ll \u0003\u001b\u001bgn\u0004l`\u0003\u000f\u0003gsg\u0004\fbd\u0007d8o\u0018\u0003\u0004\fr\u001c\u0002\u0004b\fg|\u0003\f\u0004cno\u0000\u0004\u0004l`\u0003\u001b\u001bgn\u0004l`\u0003\u000e\u0003grǛg\f\u0004#`\u0003\u0007sg\u0004\u0004#`\u0003\u0003\u0004\f\f\u001c\u0003\u0004$`\u0003o\u000fl.......\r\nIP: 192.168.1.252\r\nPINPilot_OK:WIFI\r\n",
+      "duration": 4.643,
+      "warnings": []
+    }
+  ],
+  "errors": [
+    "[手册] ESP-01 (ESP8266 模组) 上没有 GPIO15 这颗脚（GND），模型编造了引脚号"
+  ],
+  "warnings": [
+    "[N07] [手册] GPIO2 是 strapping 脚（启动模式辅助（上电须为高，模组上已有上拉）），作输出/双向时上电瞬间电平由外部电路决定（NET_LED）",
+    "[N07] [手册] GPIO0 是 strapping 脚（启动模式选择（拉低进下载模式，运行须为高）），作输出/双向时上电瞬间电平由外部电路决定（WIFI_STATUS）",
+    "[N08] [手册] GPIO2：可用于输出，但上电瞬间不能为低",
+    "[N08] [手册] GPIO0：同时是 GPIO0，也是下载模式选择脚",
+    "[X01] [交叉] 网表外设脚 GPIO15（LED / LED-TH_BD4.0-P2.54-FD_RED / GND）在生成代码里没有出现，对应功能可能未实现"
+  ]
+}

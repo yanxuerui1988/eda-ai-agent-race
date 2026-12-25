@@ -26,7 +26,7 @@
 | 同上（当时未收紧的口径） | 15/15，**仅作历史对照** | `docs/provider_bench.json` |
 | 网表目标脚被模型采用 | **3/10 组**（case2 3/5、case1 **0/5**、case3 无目标脚） | 同上，字段 `goal_covered / goal_pins` |
 | 真实编译（无实物板也能编） | case2 **4/5**、case3 **4/5**，固件 **236 436–241 176 B** | `docs/compile_case2.json`、`docs/compile_case3.json` |
-| 上板 + 串口回读 | **1 个案例 PASS**（小智 8 脚：I2C `0x3C`、麦 RMS、喇叭音调、`PINPILOT_8PIN_OK`） | `docs/pinmap_xiaozhi_8pin.html`、`hil/xiaozhi_8pin_test/` |
+| 上板 + 串口回读 | **2 项 PASS**：① 小智 8 脚（I2C `0x3C`、麦 RMS、喇叭音调、`PINPILOT_8PIN_OK`）；② **Case2 DeepSeek 固件在 ESP-01 模组**（ESP8266EX/1MB）编译 80.64s + 烧录 33.58s + 回读 `IP: 192.168.1.252` + `PINPilot_OK:WIFI`（Wi-Fi 真连上才打印）；注意 Case2 上板载体是 ESP-01 而非 ESP-12F 原模组，仅 DeepSeek 一份 | `docs/pinmap_xiaozhi_8pin.html`、`hil/xiaozhi_8pin_test/`、`docs/report_case2_hil_esp01.json` |
 | 离线回归 | **91 项全过**（`PINPILOT_MOCK=1 pytest tests -q`） | 本地一条命令 |
 | 修复守门是否真拦 | **3/3 符合预期**（删无关宏→拦、换引脚实参→拦、只改报错符号→放行） | `docs/guard_evidence.txt`（`python tools/guard_demo.py`） |
 
@@ -179,7 +179,7 @@ python -m pinpilot.cli viz --netlist tests/fixtures/xiaozhi_compact_wifi_8pin.js
 - **自动修复可能删减未报错的功能逻辑，已加两道确定性硬闸。** `fix` 回灌后模型倾向交出“最简可编译版本”，实测出现过修好 `LED_PIN` 未声明后，把未报错的按键读取与 I2C 初始化一并删掉的情况。现在 `repair.guard_repair` 会在应用修复前做两道检查：**符号级**（修复前有、修复后消失的 `#define` / 外设初始化调用 → 违规）、**实参级**（函数还在但引脚实参被换号，如 `Wire.begin(41,42)`→`Wire.begin(4,5)` → 违规）；违规先带硬约束重出一稿，仍违规则**拒绝应用、保留上一版**。仍不到语义级：控制流与时序被改坏，靠编译 + 串口回读兜底，修复产物仍需人工核对功能完整性。
 - **串口验证只认 PINPilot_OK 标记。** 标记是整条闭环的锚点，模型一旦改写后缀（实测出现过 `:SETUP`、`:BOOT`）会直接判失败，这是有意为之，不是误报。
 - **手册数据覆盖 4 款芯片。** ESP32-S3 / ESP32 / ESP8266 / ESP-01 之外的型号会跳过手册审计，只做网表级静态校验。
-- **`.eprj3` 文件夹工程**：已归档真实样例 `samples/eprj3_case2_esp8266/`（在专业版 V4.1.140 里用编辑器扩展 API 画的 ESP-12F + 1kΩ + LED + 电源/地标识，Case2 定义：IO2→LED、IO0→状态脚），经 `lceda-pro` CLI 导出 Protel2 网表 `tests/fixtures/case2_esp8266_eprj3.protel2.net`、解析结果 `case2_esp8266_eprj3.json`，单测 `tests/test_eprj3_real_sample.py`。跑这个真实样例时还修了三处：headless 首次打开页列表未就绪要重试、Git Bash 下必须传绝对工程路径、Protel2 引脚第三列的 IO 名要归一成 GPIO（`IO2`→`GPIO2`）。Yuzuki 开源工程网表来自网页版导出，仍按原口径标注。
+- **`.eprj3` 文件夹工程**：已归档真实样例 `samples/eprj3_case2_esp8266/`（在专业版 V4.1.140 里用编辑器扩展 API 画的 ESP-12F + 1kΩ + LED + 电源/地标识，Case2 定义：IO2→LED、IO0→状态脚），经 `lceda-pro` CLI 导出 Protel2 网表 `tests/fixtures/case2_esp8266_eprj3.protel2.net`、解析结果 `case2_esp8266_eprj3.json`，单测 `tests/test_eprj3_real_sample.py`。跑这个真实样例时还修了三处：headless 首次打开页列表未就绪要重试、Git Bash 下必须传绝对工程路径、Protel2 引脚第三列的 IO 名要归一成 GPIO（`IO2`→`GPIO2`）。**2026-12-25**：该网表对应的 Case2 DeepSeek 固件已烧进 **ESP-01 模组**（ESP8266EX/1MB，COM4）并串口回读 `IP: 192.168.1.252` + `PINPilot_OK:WIFI`（`tools/hil_case2.py --chip esp01 ...`，存档 `docs/report_case2_hil_esp01.json`）；ESP-12F 原模组未上板。Yuzuki 开源工程网表来自网页版导出，仍按原口径标注。
 
 ## 测试案例（3 个可运行案例）
 

@@ -1,0 +1,50 @@
+{
+  "ok": true,
+  "chip": "esp32s3",
+  "stages": [
+    {
+      "stage": "static",
+      "ok": true,
+      "skipped": false,
+      "errors": [],
+      "log": "",
+      "duration": 0.002,
+      "warnings": [
+        "[C10] 打印 PINPilot_OK 前没有任何 delay()：板子复位后 USB CDC 常未就绪，首帧标记容易丢（实测踩过）",
+        "[N07] [手册] GPIO3 是 strapping 脚（JTAG 信号源选择（上电电平影响调试口）），作输出/双向时上电瞬间电平由外部电路决定（NET_KEY）"
+      ]
+    },
+    {
+      "stage": "compile",
+      "ok": true,
+      "skipped": false,
+      "errors": [],
+      "log": "Sketch uses 267545 bytes (20%) of program storage space. Maximum is 1310720 bytes.\nGlobal variables use 19936 bytes (6%) of dynamic memory, leaving 307744 bytes for local variables. Maximum is 327680 bytes.\n\n\u001b[92mUsed platform\u001b[0m \u001b[92mVersion\u001b[0m \u001b[90mPath\u001b[0m\n\u001b[93mesp32:esp32\u001b[0m   2.0.7   \u001b[90mD:\\mixly2.0\\arduino-cli\\Arduino15\\packages\\esp32\\hardware\\esp32\\2.0.7\u001b[0m\n",
+      "duration": 97.282,
+      "warnings": []
+    },
+    {
+      "stage": "upload",
+      "ok": true,
+      "skipped": false,
+      "errors": [],
+      "log": "1 compressed) at 0x00000000 in 0.4 seconds (effective 338.7 kbit/s)...\nHash of data verified.\nCompressed 3072 bytes to 146...\nWriting at 0x00008000... (100 %)\nWrote 3072 bytes (146 compressed) at 0x00008000 in 0.1 seconds (effective 479.2 kbit/s)...\nHash of data verified.\nCompressed 8192 bytes to 47...\nWriting at 0x0000e000... (100 %)\nWrote 8192 bytes (47 compressed) at 0x0000e000 in 0.1 seconds (effective 653.7 kbit/s)...\nHash of data verified.\nCompressed 267904 bytes to 150050...\nWriting at 0x00010000... (10 %)\nWriting at 0x0001da09... (20 %)\nWriting at 0x00024a42... (30 %)\nWriting at 0x00029f29... (40 %)\nWriting at 0x0002f570... (50 %)\nWriting at 0x00034bbf... (60 %)\nWriting at 0x0003d21b... (70 %)\nWriting at 0x000455fc... (80 %)\nWriting at 0x0004aaef... (90 %)\nWriting at 0x00050549... (100 %)\nWrote 267904 bytes (150050 compressed) at 0x00010000 in 2.5 seconds (effective 856.2 kbit/s)...\nHash of data verified.\n\nLeaving...\nHard resetting via RTS pin...\nNew upload port: COM9 (serial)\n",
+      "duration": 8.779,
+      "warnings": []
+    },
+    {
+      "stage": "serial",
+      "ok": true,
+      "skipped": false,
+      "errors": [],
+      "log": "ESP-ROM:esp32s3-20210327\r\nBuild:Mar 27 2021\r\nrst:0x1 (POWERON),boot:0x8 (SPI_FAST_FLASH_BOOT)\r\nSPIWP:0xee\r\nmode:DIO, clock div:1\r\nload:0x3fce3808,len:0x44c\r\nload:0x403c9700,len:0xbe4\r\nload:0x403cc700,len:0x2a38\r\nentry 0x403c98d4\r\nPINPilot_OK:GPIO\r\n",
+      "duration": 0.201,
+      "warnings": []
+    }
+  ],
+  "errors": [],
+  "warnings": [
+    "[C10] 打印 PINPilot_OK 前没有任何 delay()：板子复位后 USB CDC 常未就绪，首帧标记容易丢（实测踩过）",
+    "[N07] [手册] GPIO3 是 strapping 脚（JTAG 信号源选择（上电电平影响调试口）），作输出/双向时上电瞬间电平由外部电路决定（NET_KEY）"
+  ]
+}
