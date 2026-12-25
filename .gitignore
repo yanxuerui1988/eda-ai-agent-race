@@ -45,6 +45,7 @@ generated_*/
 !/generated_case*_qwen.ino
 !/generated_case*_zhipu.ino
 !/generated_case*_siliconflow.ino
+!/generated_case*_moonshot.ino
 .tmp_eda/
 .tmp_sk/
 .tmp_video/

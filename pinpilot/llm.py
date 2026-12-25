@@ -82,6 +82,8 @@ class OpenAICompatibleProvider(LLMProvider):
     key_env = ""
     model = ""
     model_env = ""
+    # 采样温度：默认 0.2 保证可比性；个别模型（如 Kimi k3）只接受 1，由子类覆盖。
+    temperature = 0.2
 
     def generate(self, prompt: str, chip: str) -> str:
         api_key = os.getenv(self.key_env) if self.key_env else None
@@ -90,7 +92,9 @@ class OpenAICompatibleProvider(LLMProvider):
         base = os.getenv(self.base_env, self.base_url) if self.base_env else self.base_url
         model = os.getenv(self.model_env, self.model) if self.model_env else self.model
         url = base.rstrip("/") + "/chat/completions"
-        return _call_openai_compatible(url, api_key, model, prompt, chip, self)
+        return _call_openai_compatible(
+            url, api_key, model, prompt, chip, self, temperature=self.temperature
+        )
 
 
 class DeepSeekProvider(LLMProvider):
@@ -161,6 +165,8 @@ class MoonshotProvider(OpenAICompatibleProvider):
     # 2026-12 实测：moonshot-v1-8k 已下线，控制台仅余 kimi-k3 / kimi-k3.1-pro
     model = "kimi-k3"
     model_env = "MOONSHOT_MODEL"
+    # kimi-k3 拒绝 temperature != 1（实测报 invalid temperature: only 1 is allowed）
+    temperature = 1.0
 
 
 class ZhipuProvider(OpenAICompatibleProvider):
@@ -215,12 +221,13 @@ def build_messages(prompt: str, chip: str) -> List[Dict[str, str]]:
 def _call_openai_compatible(
     url: str, api_key: str, model: str, prompt: str, chip: str,
     provider: Optional[LLMProvider] = None,
+    temperature: float = 0.2,
 ) -> str:
     """调用 OpenAI 兼容接口；把 token 用量挂到 provider.last_usage 便于实测留痕。"""
     payload = {
         "model": model,
         "messages": build_messages(prompt, chip),
-        "temperature": 0.2,
+        "temperature": temperature,
     }
     req = urllib.request.Request(
         url,

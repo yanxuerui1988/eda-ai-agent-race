@@ -166,17 +166,17 @@ python tests/test_case1_esp32s3_gpio.py
 | 阿里百炼 | `qwen-plus`（`qwen-flash` 亦通） | ✅ 已实测，三案例全 PASS；Case1 已板端闭环 | `--model qwen` |
 | 智谱 | `glm-4-flash` | ✅ 已实测，三案例全 PASS | `--model zhipu` |
 | 硅基流动 | `Qwen/Qwen2.5-7B-Instruct` | ✅ 已实测，三案例全 PASS | `--model siliconflow` |
-| 月之暗面 | `kimi-k3` | ⚠️ 已接入，账号余额为 0 触发 429，首充后可补测 | `--model moonshot` |
+| 月之暗面 | `kimi-k3` | ✅ 已实测，三案例全 PASS（该模型只接受 `temperature=1`，已在适配层单独覆盖） | `--model moonshot` |
 | MiniMax | `MiniMax-Text-01` | 待测（已注册，无 Key） | `--model minimax` |
 | Anthropic | Claude | 待测（已注册，无 Key） | `--model claude` |
 
-**一条命令复现四家 × 三案例矩阵**：
+**一条命令复现五家 × 三案例矩阵**：
 
 ```bash
-python tools/bench_providers.py deepseek qwen zhipu siliconflow
+python tools/bench_providers.py deepseek qwen zhipu siliconflow moonshot
 ```
 
-结果落 `docs/provider_bench.json`（逐组耗时 / token / 静态校验结论 / 产物文件名），明细见 `docs/模型实测记录.md`「多厂商横向矩阵」。2026-12-25 实测：**12 组全部通过，零幻觉引脚**；`qwen-plus` 8.4–9.4s 最快，`deepseek-v4-pro` 因 reasoning tokens 占 55%–96% 耗时 32–87s。
+结果落 `docs/provider_bench.json`（逐组耗时 / token / 静态校验结论 / 产物文件名），明细见 `docs/模型实测记录.md`「多厂商横向矩阵」。2026-12-25 实测：**15 组全部通过，零幻觉引脚**；`qwen-plus` 8.4–9.4s 最快，`deepseek-v4-pro` 因 reasoning tokens 占 55%–96% 耗时 32–87s，`kimi-k3` 9.0–37.3s。脚本对 429 / 5xx 自带指数退避，评测机限流时不会直接失败。
 
 > 接入新厂商无需改生成/校验逻辑：`pinpilot/llm.py` 的 `OpenAICompatibleProvider` 声明 `name` / `base_url` / `model`（及可选 `base_env` / `model_env`）五个类属性即可，Key 默认读 `<NAME>_API_KEY`。
 > 模型名与端点可经环境变量覆盖：`DEEPSEEK_MODEL` / `DASHSCOPE_MODEL` / `DASHSCOPE_BASE_URL` / `ZHIPU_MODEL` / `SILICONFLOW_MODEL` / `MOONSHOT_MODEL`。

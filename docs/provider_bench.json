@@ -225,5 +225,67 @@
       "chars": 693,
       "artifact": "generated_case3_qwen.ino"
     }
+  },
+  "moonshot": {
+    "case1": {
+      "model": "kimi-k3",
+      "chip": "esp32s3",
+      "ok": true,
+      "errors": [],
+      "usage": {
+        "prompt_tokens": 2253,
+        "completion_tokens": 580,
+        "total_tokens": 2833,
+        "completion_tokens_details": {
+          "reasoning_tokens": 195
+        },
+        "prompt_tokens_details": {
+          "cache_write_tokens": 2048
+        }
+      },
+      "seconds": 9.0,
+      "chars": 949,
+      "artifact": "generated_case1_moonshot.ino"
+    },
+    "case2": {
+      "model": "kimi-k3",
+      "chip": "esp8266",
+      "ok": true,
+      "errors": [],
+      "usage": {
+        "prompt_tokens": 1042,
+        "completion_tokens": 971,
+        "total_tokens": 2013,
+        "completion_tokens_details": {
+          "reasoning_tokens": 453
+        },
+        "prompt_tokens_details": {
+          "cache_write_tokens": 1024
+        }
+      },
+      "seconds": 12.7,
+      "chars": 1409,
+      "artifact": "generated_case2_moonshot.ino"
+    },
+    "case3": {
+      "model": "kimi-k3",
+      "chip": "esp01",
+      "ok": true,
+      "errors": [],
+      "usage": {
+        "prompt_tokens": 1012,
+        "completion_tokens": 2246,
+        "total_tokens": 3258,
+        "completion_tokens_details": {
+          "reasoning_tokens": 1516
+        },
+        "prompt_tokens_details": {
+          "cache_write_tokens": 768
+        }
+      },
+      "seconds": 37.3,
+      "chars": 1953,
+      "artifact": "generated_case3_moonshot.ino"
+    }
   }
 }

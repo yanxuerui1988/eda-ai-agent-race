@@ -13,6 +13,7 @@ import os
 import sys
 import time
 import traceback
+import urllib.error
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, ROOT)
@@ -39,6 +40,20 @@ def load(rel):
     return NetlistParser().parse(nl)
 
 
+def call_with_retry(fn, tries=4, delay=25):
+    """对 429 / 5xx 做指数退避重试：新账号 RPM 限额低时靠等待而不是失败。"""
+    for i in range(tries):
+        try:
+            return fn()
+        except urllib.error.HTTPError as exc:
+            if exc.code in (429, 500, 502, 503) and i < tries - 1:
+                wait = delay * (i + 1)
+                print(f"      HTTP {exc.code} 限流，{wait}s 后重试（{i + 1}/{tries - 1}）")
+                time.sleep(wait)
+                continue
+            raise
+
+
 def main():
     providers = sys.argv[1:] or ["zhipu", "siliconflow"]
     rec = {}
@@ -59,7 +74,7 @@ def main():
             t0 = time.time()
             try:
                 gen = CodeGenerator(provider)
-                code = gen.generate(parsed, goal)
+                code = call_with_retry(lambda: gen.generate(parsed, goal))
                 ver = Verifier().static_check(code, parsed)
                 out_name = os.path.join(ROOT, f"generated_{case}_{provider}.ino")
                 with open(out_name, "w", encoding="utf-8") as fh:
