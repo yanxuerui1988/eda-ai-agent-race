@@ -1,0 +1,82 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>PinPilot · 多厂商横向实测矩阵</title>
+<style>
+  :root{--bg:#0b0f16;--panel:#121924;--line:#243040;--text:#c9d1d9;--muted:#7d8590;
+        --accent:#2dd4bf;--ok:#3fb950;--err:#f85149}
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--bg);color:var(--text);
+       font-family:"Segoe UI","PingFang SC","Microsoft YaHei",sans-serif;font-size:13px}
+  header{padding:24px 32px 14px;border-bottom:1px solid var(--line)}
+  h1{margin:0 0 6px;font-size:20px}
+  h1 em{color:var(--accent);font-style:normal}
+  .meta{color:var(--muted);font-size:12px;font-family:ui-monospace,Consolas,monospace}
+  .stats{display:flex;gap:12px;padding:18px 32px;flex-wrap:wrap}
+  .stat{background:var(--panel);border:1px solid var(--line);border-radius:10px;
+        padding:12px 18px;min-width:150px}
+  .stat b{display:block;font-size:24px;line-height:1.2}
+  .stat span{color:var(--muted);font-size:12px}
+  main{padding:0 32px 32px;display:grid;gap:16px}
+  .panel{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:18px 20px}
+  h2{margin:0 0 14px;font-size:14px;color:var(--text);letter-spacing:.3px}
+  .bar-row{display:grid;grid-template-columns:250px minmax(0,1fr) 72px;
+            gap:14px;align-items:center;margin-bottom:12px}
+  .bar-label b{display:block;font-size:13px}
+  .bar-label small,.bar-val small{color:var(--muted);font-size:11px;
+        font-family:ui-monospace,Consolas,monospace}
+  .bar-track{display:flex;height:26px;border-radius:7px;background:#0b111a;overflow:hidden}
+  .seg{display:block;height:100%;border-right:2px solid #121924}
+  .bar-val{text-align:right;font-family:ui-monospace,Consolas,monospace;font-size:14px}
+  .legend{display:flex;gap:18px;color:var(--muted);font-size:12px;margin-top:8px}
+  .legend i{display:inline-block;width:10px;height:10px;border-radius:3px;margin-right:6px}
+  table{width:100%;border-collapse:collapse;font-size:12.5px}
+  th,td{padding:10px 12px;border-bottom:1px solid var(--line);text-align:left;vertical-align:top}
+  th{color:var(--muted);font-weight:600;font-size:12px}
+  td small{display:block;color:var(--muted);font-family:ui-monospace,Consolas,monospace}
+  td b{font-family:ui-monospace,Consolas,monospace}
+  a{color:var(--accent);text-decoration:none;font-family:ui-monospace,Consolas,monospace;font-size:11.5px}
+  a:hover{text-decoration:underline}
+  .note{color:var(--muted);font-size:12px;line-height:1.7}
+  code{background:#0b111a;padding:2px 6px;border-radius:5px;color:#9ecbff}
+  @media(max-width:860px){.bar-row{grid-template-columns:150px minmax(0,1fr) 60px}}
+</style>
+</head>
+<body>
+<header>
+  <h1>PinPilot · <em>多厂商横向实测矩阵</em></h1>
+  <div class="meta">同 prompt / 同 fixture / 同校验器 · 数据源 docs/provider_bench.json · 生成 2026-12-25 10:09:34 · #嘉立创EDA AI生态热身赛</div>
+</header>
+<div class="stats">
+  <div class="stat"><b style="color:var(--ok)">15/15</b><span>静态校验 PASS</span></div>
+  <div class="stat"><b>5</b><span>实测厂商</span></div>
+  <div class="stat"><b>3</b><span>每家测试案例</span></div>
+  <div class="stat"><b>9.0s</b><span>最快均耗时 · 阿里百炼 · 通义千问</span></div>
+</div>
+<main>
+  <section class="panel">
+    <h2>三案例耗时对比（按平均耗时升序，越短越快）</h2>
+    <div class="bar-row"><div class="bar-label"><b>阿里百炼 · 通义千问</b><small>qwen-plus</small></div><div class="bar-track"><span class="seg" style="width:15.26%;background:#58a6ff" title="Case1 · ESP32-S3 GPIO 9.4s"></span><span class="seg" style="width:15.10%;background:#2dd4bf" title="Case2 · ESP8266 Wi-Fi 9.3s"></span><span class="seg" style="width:13.64%;background:#a371f7" title="Case3 · ESP-01 AT 8.4s"></span></div><div class="bar-val">9.0s<small>均</small></div></div><div class="bar-row"><div class="bar-label"><b>智谱 · GLM</b><small>glm-4-flash</small></div><div class="bar-track"><span class="seg" style="width:20.13%;background:#58a6ff" title="Case1 · ESP32-S3 GPIO 12.4s"></span><span class="seg" style="width:15.26%;background:#2dd4bf" title="Case2 · ESP8266 Wi-Fi 9.4s"></span><span class="seg" style="width:16.88%;background:#a371f7" title="Case3 · ESP-01 AT 10.4s"></span></div><div class="bar-val">10.7s<small>均</small></div></div><div class="bar-row"><div class="bar-label"><b>月之暗面 · Kimi</b><small>kimi-k3</small></div><div class="bar-track"><span class="seg" style="width:14.61%;background:#58a6ff" title="Case1 · ESP32-S3 GPIO 9.0s"></span><span class="seg" style="width:20.62%;background:#2dd4bf" title="Case2 · ESP8266 Wi-Fi 12.7s"></span><span class="seg" style="width:60.55%;background:#a371f7" title="Case3 · ESP-01 AT 37.3s"></span></div><div class="bar-val">19.7s<small>均</small></div></div><div class="bar-row"><div class="bar-label"><b>硅基流动</b><small>Qwen/Qwen2.5-7B-Instruct</small></div><div class="bar-track"><span class="seg" style="width:44.48%;background:#58a6ff" title="Case1 · ESP32-S3 GPIO 27.4s"></span><span class="seg" style="width:31.66%;background:#2dd4bf" title="Case2 · ESP8266 Wi-Fi 19.5s"></span><span class="seg" style="width:22.08%;background:#a371f7" title="Case3 · ESP-01 AT 13.6s"></span></div><div class="bar-val">20.2s<small>均</small></div></div><div class="bar-row"><div class="bar-label"><b>DeepSeek</b><small>deepseek-v4-pro</small></div><div class="bar-track"><span class="seg" style="width:52.11%;background:#58a6ff" title="Case1 · ESP32-S3 GPIO 32.1s"></span><span class="seg" style="width:106.49%;background:#2dd4bf" title="Case2 · ESP8266 Wi-Fi 65.6s"></span><span class="seg" style="width:141.23%;background:#a371f7" title="Case3 · ESP-01 AT 87.0s"></span></div><div class="bar-val">61.6s<small>均</small></div></div>
+    <div class="legend">
+      <span><i style="background:#58a6ff"></i>Case1 ESP32-S3 GPIO</span>
+      <span><i style="background:#2dd4bf"></i>Case2 ESP8266 Wi-Fi</span>
+      <span><i style="background:#a371f7"></i>Case3 ESP-01 AT</span>
+    </div>
+  </section>
+  <section class="panel">
+    <h2>逐组明细（点击产物文件名可看真实生成的 .ino）</h2>
+    <table>
+      <thead><tr><th>厂商 / 模型</th><th>Case1</th><th>Case2</th><th>Case3</th><th>通过</th></tr></thead>
+      <tbody><tr><td><b>DeepSeek</b><small>deepseek-v4-pro</small></td><td>PASS <b>32.1s</b><small>5996 tok</small><br><a href="generated_case1_deepseek.ino">generated_case1_deepseek.ino</a></td><td>PASS <b>65.6s</b><small>8570 tok</small><br><a href="generated_case2_deepseek.ino">generated_case2_deepseek.ino</a></td><td>PASS <b>87.0s</b><small>11769 tok</small><br><a href="generated_case3_deepseek.ino">generated_case3_deepseek.ino</a></td><td><b>3/3</b></td></tr><tr><td><b>月之暗面 · Kimi</b><small>kimi-k3</small></td><td>PASS <b>9.0s</b><small>2833 tok</small><br><a href="generated_case1_moonshot.ino">generated_case1_moonshot.ino</a></td><td>PASS <b>12.7s</b><small>2013 tok</small><br><a href="generated_case2_moonshot.ino">generated_case2_moonshot.ino</a></td><td>PASS <b>37.3s</b><small>3258 tok</small><br><a href="generated_case3_moonshot.ino">generated_case3_moonshot.ino</a></td><td><b>3/3</b></td></tr><tr><td><b>阿里百炼 · 通义千问</b><small>qwen-plus</small></td><td>PASS <b>9.4s</b><small>2918 tok</small><br><a href="generated_case1_qwen.ino">generated_case1_qwen.ino</a></td><td>PASS <b>9.3s</b><small>1451 tok</small><br><a href="generated_case2_qwen.ino">generated_case2_qwen.ino</a></td><td>PASS <b>8.4s</b><small>1391 tok</small><br><a href="generated_case3_qwen.ino">generated_case3_qwen.ino</a></td><td><b>3/3</b></td></tr><tr><td><b>硅基流动</b><small>Qwen/Qwen2.5-7B-Instruct</small></td><td>PASS <b>27.4s</b><small>2861 tok</small><br><a href="generated_case1_siliconflow.ino">generated_case1_siliconflow.ino</a></td><td>PASS <b>19.5s</b><small>1334 tok</small><br><a href="generated_case2_siliconflow.ino">generated_case2_siliconflow.ino</a></td><td>PASS <b>13.6s</b><small>1239 tok</small><br><a href="generated_case3_siliconflow.ino">generated_case3_siliconflow.ino</a></td><td><b>3/3</b></td></tr><tr><td><b>智谱 · GLM</b><small>glm-4-flash</small></td><td>PASS <b>12.4s</b><small>2559 tok</small><br><a href="generated_case1_zhipu.ino">generated_case1_zhipu.ino</a></td><td>PASS <b>9.4s</b><small>1208 tok</small><br><a href="generated_case2_zhipu.ino">generated_case2_zhipu.ino</a></td><td>PASS <b>10.4s</b><small>1319 tok</small><br><a href="generated_case3_zhipu.ino">generated_case3_zhipu.ino</a></td><td><b>3/3</b></td></tr></tbody>
+    </table>
+  </section>
+  <section class="panel note">
+    <b>复现方式</b>：<code>python tools/bench_providers.py deepseek qwen zhipu siliconflow moonshot</code><br>
+    所有 15 组产物已入库为 <code>generated_case{1,2,3}_&lt;provider&gt;.ino</code>；429 / 5xx 自带指数退避。
+    静态校验通过只说明引脚与语法约束满足，Case1 的板端闭环另见 <code>docs/report_yuzuki_esp32s3.html</code> 与 8 脚全外设实测存档。
+  </section>
+</main>
+</body>
+</html>

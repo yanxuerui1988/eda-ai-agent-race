@@ -4,7 +4,8 @@ import os
 from PIL import Image, ImageDraw, ImageFont
 
 W, H = 1920, 1080
-OUT = r'C:\Users\Administrator\WorkBuddy\esp32-pinpilot\.tmp_video\cards'
+ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+OUT = os.path.join(ROOT, '.tmp_video', 'cards')
 os.makedirs(OUT, exist_ok=True)
 
 BG = (12, 14, 18)
@@ -48,11 +49,11 @@ def draw_lines(d, lines, y0=100, lh=34, x=64, size_mono=25, size_cjk=24):
 
 
 # ---------- 卡 1：parse 真实输出 ----------
-raw = open(r'C:\Users\Administrator\WorkBuddy\esp32-pinpilot\.tmp_video\parse_out.txt',
+raw = open(os.path.join(ROOT, '.tmp_video', 'parse_out.txt'),
            encoding='utf-8-sig').read().splitlines()
 
 lines = [
-    ('PS C:\\Users\\Administrator\\WorkBuddy\\esp32-pinpilot>', YELLOW),
+    ('PS esp32-pinpilot>', YELLOW),
     ('  python -m pinpilot.cli parse --netlist tests\\fixtures\\yuzuki_esp32s3.net', CYAN),
     ('', WHITE),
 ]
@@ -67,10 +68,10 @@ draw_lines(d, lines, y0=96, lh=33)
 img.save(os.path.join(OUT, 'term_parse.png'))
 
 # ---------- 卡 2：pinmux.csv 真实内容 ----------
-csv_lines = open(r'C:\Users\Administrator\WorkBuddy\esp32-pinpilot\pinmux.csv',
+csv_lines = open(os.path.join(ROOT, 'pinmux.csv'),
                  encoding='utf-8').read().splitlines()
 lines2 = [
-    ('PS C:\\Users\\Administrator\\WorkBuddy\\esp32-pinpilot>', YELLOW),
+    ('PS esp32-pinpilot>', YELLOW),
     ('  type pinmux.csv', CYAN),
     ('', WHITE),
 ]

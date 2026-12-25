@@ -33,6 +33,55 @@ class PinUsage:
     component: str
     function: str
     direction: str
+    peripheral: str = ""
+    peripheral_model: str = ""
+
+
+# 器件型号 + 外设引脚名双判据：网络名不规范（如 N1 / Net-(U1-SDA)）时仍能识别功能。
+# 值统一为 (function, direction)，direction 以主控视角为准（输出时钟 / 输入数据等）。
+_DEVICE_PIN_RULES: list[tuple[str, dict[str, tuple[str, str]]]] = [
+    (
+        r"SSD1306|SH1106|OLED|OLED显示",
+        {"SDA": ("I2C_DATA", "bidirectional"), "SCL": ("I2C_CLOCK", "output")},
+    ),
+    (
+        r"INMP441|ICS-?43434|I2S_MIC|MEMS_MIC|麦克风",
+        {
+            "WS": ("I2S_WS", "output"), "LRCK": ("I2S_WS", "output"),
+            "L/R": ("I2S_WS", "output"), "SCK": ("I2S_SCK", "output"),
+            "BCLK": ("I2S_SCK", "output"), "SD": ("I2S_MIC_DIN", "input"),
+            "DOUT": ("I2S_MIC_DIN", "input"), "DATA": ("I2S_MIC_DIN", "input"),
+        },
+    ),
+    (
+        r"MAX98357|I2S_AMP|PCM5102|功放|喇叭|Speaker",
+        {
+            "DIN": ("I2S_SPK_DOUT", "output"), "SDIN": ("I2S_SPK_DOUT", "output"),
+            "DATA": ("I2S_SPK_DOUT", "output"), "BCLK": ("I2S_BCLK", "output"),
+            "SCK": ("I2S_BCLK", "output"), "LRC": ("I2S_LRCK", "output"),
+            "LRCK": ("I2S_LRCK", "output"), "WS": ("I2S_LRCK", "output"),
+        },
+    ),
+    (
+        r"WS2812|SK6812|NEOPIXEL|RGB_LED|全彩灯",
+        {"DIN": ("RGB_LED_DATA", "output"), "DI": ("RGB_LED_DATA", "output")},
+    ),
+    (
+        r"AT24C|EEPROM|BME280|BH1750|I2C",
+        {"SDA": ("I2C_DATA", "bidirectional"), "SCL": ("I2C_CLOCK", "output")},
+    ),
+]
+
+# 仅凭外设引脚名即可判定的通用信号（型号未知时的第二级判据）
+_PIN_NAME_RULES: dict[str, tuple[str, str]] = {
+    "SDA": ("I2C_DATA", "bidirectional"),
+    "SCL": ("I2C_CLOCK", "output"),
+    "TXD": ("UART_TX", "output"),
+    "RXD": ("UART_RX", "input"),
+    "MOSI": ("SPI_MOSI", "output"),
+    "MISO": ("SPI_MISO", "input"),
+    "CS": ("SPI_CS", "output"),
+}
 
 
 class NetlistParser:
@@ -57,14 +106,37 @@ class NetlistParser:
             [{"name": "NET_LED", "pins": [{"component": "J1", "pin": "GPIO2"}]}, ...]
         """
         usages: List[PinUsage] = []
+        masters = self._master_refs(netlist)
+        comp_info = {
+            c.get("ref", ""): c for c in netlist.get("components", []) if c.get("ref")
+        }
         for net in netlist.get("nets", []):
             name = net.get("name", "")
+            # 网络另一端的元件（非主控）就是这个引脚驱动/读取的外设
+            other = next(
+                (
+                    p for p in net.get("pins", [])
+                    if p.get("component", "") and p.get("component", "") not in masters
+                ),
+                None,
+            )
+            peripheral = other.get("component", "") if other else ""
+            periph_comp = comp_info.get(peripheral, {})
+            peripheral_model = " / ".join(
+                x for x in (periph_comp.get("value", ""), periph_comp.get("model", "")) if x
+            )
+            peripheral_pin = other.get("pin", "") if other else ""
             for pin in net.get("pins", []):
                 comp = pin.get("component", "")
                 pin_name = pin.get("pin", "")
+                # 只取主控自己的引脚：外设上的 SDA/SCL/SCK 等同名脚不能当成芯片脚
+                if masters and comp not in masters:
+                    continue
                 if not self._is_chip_pin(pin_name, chip):
                     continue
-                func, direction = self._infer_function(name, pin_name)
+                func, direction = self._infer_function(
+                    name, pin_name, peripheral_model, peripheral_pin
+                )
                 usages.append(
                     PinUsage(
                         net=name,
@@ -72,11 +144,25 @@ class NetlistParser:
                         component=comp,
                         function=func,
                         direction=direction,
+                        peripheral=peripheral,
+                        peripheral_model=peripheral_model,
                     )
                 )
         if not usages:
             raise EDABridgeError("网表中未发现主控芯片 GPIO 连接")
         return usages
+
+    @staticmethod
+    def _master_refs(netlist: Dict[str, Any]) -> set[str]:
+        """找出主控元件位号（如 U1），用于排除外设上的同名引脚。"""
+        refs: set[str] = set()
+        for c in netlist.get("components", []):
+            text = f"{c.get('value', '')} {c.get('model', '')}".lower()
+            if re.search(r"esp32|esp8266|esp-?01", text):
+                ref = c.get("ref")
+                if ref:
+                    refs.add(ref)
+        return refs
 
     @staticmethod
     def _is_chip_pin(pin_name: str, chip: str) -> bool:
@@ -88,13 +174,32 @@ class NetlistParser:
         )
 
     @staticmethod
-    def _infer_function(net_name: str, pin_name: str) -> tuple[str, str]:
-        """根据网络名推断外设功能与方向。"""
+    def _infer_function(net_name: str, pin_name: str,
+                        peripheral_model: str = "", peripheral_pin: str = "") -> tuple[str, str]:
+        """按「外设型号 + 引脚名」双判据推断功能与方向，网络名作次级判据。
+
+        优先级：器件型号+引脚名 > 网络名启发式 > 通用引脚名 > GPIO。
+        这样即使原理图网络名不规范（N1 / NET-001），只要接的是 SSD1306 的 SDA、
+        INMP441 的 WS、MAX98357A 的 BCLK，就能给出准确的功能与方向。
+        """
+        dev = f"{peripheral_model} {pin_name}".upper()
+        ppin = (peripheral_pin or "").strip().upper()
+        # 第一级：型号 + 外设引脚名
+        for pattern, rules in _DEVICE_PIN_RULES:
+            if re.search(pattern, dev, re.IGNORECASE) and ppin in rules:
+                return rules[ppin]
+
         n = net_name.upper()
         if any(k in n for k in ("LED", "PWM", "BLINK")):
             return "GPIO_OUTPUT", "output"
         if any(k in n for k in ("KEY", "BTN", "BUTTON")):
             return "GPIO_INPUT", "input"
+        if "I2S" in n:
+            if any(k in n for k in ("MIC", "INMP")):
+                return "I2S_MIC", "input"
+            if any(k in n for k in ("SPK", "AMP", "MAX98357")):
+                return "I2S_SPK", "output"
+            return "I2S", "bidirectional"
         if "SCL" in n:
             return "I2C_CLOCK", "output"
         if "SDA" in n or "I2C" in n:
@@ -103,16 +208,21 @@ class NetlistParser:
             return "UART_TX", "output"
         if "RX" in n:
             return "UART_RX", "input"
+        # 第三级：型号未知时，用外设引脚名兜底
+        if ppin in _PIN_NAME_RULES:
+            return _PIN_NAME_RULES[ppin]
         return "GPIO", "bidirectional"
 
     def write_csv(self, usages: List[PinUsage], path: str) -> None:
         """输出引脚复用表 CSV。"""
         with open(path, "w", newline="", encoding="utf-8-sig") as fh:
             writer = csv.writer(fh)
-            writer.writerow(["net", "chip_pin", "component", "function", "direction"])
+            writer.writerow(["net", "chip_pin", "component", "function", "direction",
+                             "peripheral", "peripheral_model"])
             for u in usages:
                 writer.writerow(
-                    [u.net, u.chip_pin, u.component, u.function, u.direction]
+                    [u.net, u.chip_pin, u.component, u.function, u.direction,
+                     u.peripheral, u.peripheral_model]
                 )
 
     def parse(self, netlist: Dict[str, Any], chip: str | None = None) -> Dict[str, Any]:
@@ -128,6 +238,8 @@ class NetlistParser:
                     "component": u.component,
                     "function": u.function,
                     "direction": u.direction,
+                    "peripheral": u.peripheral,
+                    "peripheral_model": u.peripheral_model,
                 }
                 for u in usages
             ],

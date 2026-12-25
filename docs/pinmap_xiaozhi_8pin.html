@@ -1,0 +1,256 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>PinPilot · 引脚映射 · esp32s3</title>
+<style>
+  :root{
+    --bg:#0b0f16; --panel:#121924; --line:#243040; --text:#c9d1d9;
+    --muted:#7d8590; --accent:#2dd4bf; --err:#f85149; --warn:#d29922;
+    --out:#58a6ff; --in:#d29922; --bi:#a371f7;
+  }
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--bg);color:var(--text);
+       font-family:"Segoe UI","PingFang SC","Microsoft YaHei",sans-serif}
+  header{padding:22px 32px 12px;border-bottom:1px solid var(--line);
+         display:flex;align-items:baseline;gap:18px;flex-wrap:wrap}
+  h1{margin:0;font-size:19px;letter-spacing:.5px}
+  h1 em{color:var(--accent);font-style:normal}
+  .meta{color:var(--muted);font-size:12px;font-family:ui-monospace,Consolas,monospace}
+  .stats{display:flex;gap:12px;padding:16px 32px;flex-wrap:wrap}
+  .stat{background:var(--panel);border:1px solid var(--line);border-radius:10px;
+        padding:10px 16px;min-width:120px}
+  .stat b{display:block;font-size:22px;line-height:1.2}
+  .stat span{color:var(--muted);font-size:12px}
+  .toolbar{display:flex;gap:8px;padding:0 32px 12px;flex-wrap:wrap}
+  .toolbar button{background:#16202c;color:var(--text);border:1px solid var(--line);
+        border-radius:999px;padding:7px 15px;font-size:13px;cursor:pointer}
+  .toolbar button.on{border-color:var(--accent);color:var(--accent)}
+  main{display:grid;grid-template-columns:1fr;gap:16px;padding:0 32px 28px}
+  .canvas{background:#0e131b;border:1px solid var(--line);border-radius:14px;padding:12px}
+  .canvas svg{display:block;width:100%;height:auto}
+  .lower{display:grid;grid-template-columns:minmax(0,1.25fr) minmax(0,1fr) minmax(0,.7fr);
+         gap:16px;align-items:start}
+  aside{display:flex;flex-direction:column;gap:12px}
+  .panel{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:16px}
+  .panel h3{margin:0 0 10px;font-size:13px;color:var(--muted);font-weight:600;
+        letter-spacing:.6px;text-transform:uppercase}
+  .risk{display:flex;gap:8px;align-items:flex-start;padding:9px 10px;border-radius:8px;
+        background:#0f1620;margin-bottom:8px;font-size:12.5px;line-height:1.55}
+  .risk:last-child{margin-bottom:0}
+  .risk .badge{flex:0 0 auto;font-size:11px;padding:1px 7px;border-radius:6px}
+  .risk.error .badge{background:rgba(248,81,73,.16);color:var(--err)}
+  .risk.warn .badge{background:rgba(210,153,34,.16);color:var(--warn)}
+  .risk.ok .badge{background:rgba(45,212,191,.14);color:var(--accent)}
+  .risk-pin{font-family:ui-monospace,Consolas,monospace;color:var(--text);flex:0 0 auto}
+  .detail dl{margin:0;display:grid;grid-template-columns:78px 1fr;gap:6px 10px;font-size:12.5px}
+  .detail dt{color:var(--muted)}
+  .detail dd{margin:0;font-family:ui-monospace,Consolas,monospace;word-break:break-all}
+  .legend{display:flex;gap:14px;flex-wrap:wrap;font-size:12px;color:var(--muted)}
+  .legend i{display:inline-block;width:9px;height:9px;border-radius:50%;margin-right:6px}
+  #pinmap .pinrow{cursor:pointer;transition:opacity .12s}
+  #pinmap .pinrow:hover .hit{fill:rgba(45,212,191,.08)}
+  #pinmap.dim .pinrow,#pinmap.dim .wire{opacity:.22}
+  #pinmap.dim .pinrow.active,#pinmap.dim .wire.active{opacity:1}
+  #pinmap .wire.active{stroke-width:3}
+  .empty{color:var(--muted);font-size:12.5px}
+</style>
+</head>
+<body>
+<header>
+  <h1>PinPilot · <em>引脚映射图</em></h1>
+  <div class="meta">芯片 esp32s3 · 来源 tests/fixtures/xiaozhi_compact_wifi_8pin.json · 生成 2026-12-25 10:13:21</div>
+</header>
+
+<div class="stats">
+  <div class="stat"><b>8</b><span>网络</span></div>
+  <div class="stat"><b>8</b><span>占用引脚</span></div>
+  <div class="stat"><b>3</b><span>外设节点</span></div>
+  <div class="stat"><b style="color:#2dd4bf">0</b><span>风险项（阻断 0 / 待确认 0）</span></div>
+</div>
+
+<div class="toolbar">
+  <button class="on" data-filter="all">全部</button>
+  <button data-filter="output">输出</button>
+  <button data-filter="input">输入</button>
+  <button data-filter="bidirectional">双向</button>
+  <button data-filter="risk">仅风险</button>
+</div>
+
+<main>
+  <section class="canvas"><svg id="pinmap" viewBox="0 0 1180 620" width="100%" height="620" style="width:100%;height:auto;display:block" preserveAspectRatio="xMidYMin meet" xmlns="http://www.w3.org/2000/svg">
+<rect x="72" y="84" width="428" height="480" rx="16" fill="#121924" stroke="#2b3646" stroke-width="1.5"/>
+<text x="94" y="62" fill="#7d8590" font-size="13" font-family="ui-monospace,Menlo,Consolas,monospace">MCU · ESP32S3</text>
+<rect x="704" y="126.0" width="404" height="116" rx="14" fill="#141d29" stroke="#2b3646" stroke-width="1.2"/>
+<text x="724" y="152.0" fill="#c9d1d9" font-size="15" font-weight="700" font-family="ui-monospace,Menlo,Consolas,monospace">MK1<tspan fill="#7d8590" font-size="11.5" font-weight="400">  INMP441 / I2S_MIC</tspan></text>
+<text x="724" y="171.0" fill="#7d8590" font-size="11" font-family="ui-monospace,Menlo,Consolas,monospace">I2S_MIC_DIN · I2S_SCK · I2S_WS</text>
+<circle cx="716" cy="185.0" r="3.6" fill="#9aa4b2"/>
+<text x="728" y="189.0" fill="#9aa4b2" font-size="11.5" font-family="ui-monospace,Menlo,Consolas,monospace">NET_I2S_MIC_WS · GPIO4</text>
+<circle cx="716" cy="205.0" r="3.6" fill="#9aa4b2"/>
+<text x="728" y="209.0" fill="#9aa4b2" font-size="11.5" font-family="ui-monospace,Menlo,Consolas,monospace">NET_I2S_MIC_SCK · GPIO5</text>
+<circle cx="716" cy="225.0" r="3.6" fill="#9aa4b2"/>
+<text x="728" y="229.0" fill="#9aa4b2" font-size="11.5" font-family="ui-monospace,Menlo,Consolas,monospace">NET_I2S_MIC_DIN · GPIO6</text>
+<rect x="704" y="262.0" width="404" height="116" rx="14" fill="#141d29" stroke="#2b3646" stroke-width="1.2"/>
+<text x="724" y="288.0" fill="#c9d1d9" font-size="15" font-weight="700" font-family="ui-monospace,Menlo,Consolas,monospace">U2<tspan fill="#7d8590" font-size="11.5" font-weight="400">  MAX98357A / I2S_AMP</tspan></text>
+<text x="724" y="307.0" fill="#7d8590" font-size="11" font-family="ui-monospace,Menlo,Consolas,monospace">I2S_BCLK · I2S_LRCK · I2S_SPK_DOUT</text>
+<circle cx="716" cy="321.0" r="3.6" fill="#9aa4b2"/>
+<text x="728" y="325.0" fill="#9aa4b2" font-size="11.5" font-family="ui-monospace,Menlo,Consolas,monospace">NET_I2S_SPK_DOUT · GPIO7</text>
+<circle cx="716" cy="341.0" r="3.6" fill="#9aa4b2"/>
+<text x="728" y="345.0" fill="#9aa4b2" font-size="11.5" font-family="ui-monospace,Menlo,Consolas,monospace">NET_I2S_SPK_BCLK · GPIO15</text>
+<circle cx="716" cy="361.0" r="3.6" fill="#9aa4b2"/>
+<text x="728" y="365.0" fill="#9aa4b2" font-size="11.5" font-family="ui-monospace,Menlo,Consolas,monospace">NET_I2S_SPK_LRCK · GPIO16</text>
+<rect x="704" y="398.0" width="404" height="96" rx="14" fill="#141d29" stroke="#2b3646" stroke-width="1.2"/>
+<text x="724" y="424.0" fill="#c9d1d9" font-size="15" font-weight="700" font-family="ui-monospace,Menlo,Consolas,monospace">DS1<tspan fill="#7d8590" font-size="11.5" font-weight="400">  OLED 0.91&quot; 128x32 / SSD1306</tspan></text>
+<text x="724" y="443.0" fill="#7d8590" font-size="11" font-family="ui-monospace,Menlo,Consolas,monospace">I2C_CLOCK · I2C_DATA</text>
+<circle cx="716" cy="457.0" r="3.6" fill="#9aa4b2"/>
+<text x="728" y="461.0" fill="#9aa4b2" font-size="11.5" font-family="ui-monospace,Menlo,Consolas,monospace">NET_I2C_SDA · GPIO41</text>
+<circle cx="716" cy="477.0" r="3.6" fill="#9aa4b2"/>
+<text x="728" y="481.0" fill="#9aa4b2" font-size="11.5" font-family="ui-monospace,Menlo,Consolas,monospace">NET_I2C_SCL · GPIO42</text>
+<path class="wire" data-idx="0" d="M 500 128.0 C 630 128.0, 574 185.0, 704 185.0" fill="none" stroke="#58a6ff" stroke-width="2" opacity="0.8"/>
+<path class="wire" data-idx="1" d="M 500 184.0 C 630 184.0, 574 205.0, 704 205.0" fill="none" stroke="#58a6ff" stroke-width="2" opacity="0.8"/>
+<path class="wire" data-idx="2" d="M 500 240.0 C 630 240.0, 574 225.0, 704 225.0" fill="none" stroke="#d29922" stroke-width="2" opacity="0.8"/>
+<path class="wire" data-idx="3" d="M 500 296.0 C 630 296.0, 574 321.0, 704 321.0" fill="none" stroke="#58a6ff" stroke-width="2" opacity="0.8"/>
+<path class="wire" data-idx="4" d="M 500 352.0 C 630 352.0, 574 341.0, 704 341.0" fill="none" stroke="#58a6ff" stroke-width="2" opacity="0.8"/>
+<path class="wire" data-idx="5" d="M 500 408.0 C 630 408.0, 574 361.0, 704 361.0" fill="none" stroke="#58a6ff" stroke-width="2" opacity="0.8"/>
+<path class="wire" data-idx="6" d="M 500 464.0 C 630 464.0, 574 457.0, 704 457.0" fill="none" stroke="#a371f7" stroke-width="2" opacity="0.8"/>
+<path class="wire" data-idx="7" d="M 500 520.0 C 630 520.0, 574 477.0, 704 477.0" fill="none" stroke="#58a6ff" stroke-width="2" opacity="0.8"/>
+<g class="pinrow" data-idx="0">
+<rect x="78" y="103.0" width="416" height="50" rx="9" fill="transparent" class="hit"/>
+<text x="96" y="133.0" fill="#58a6ff" font-size="16" font-weight="700" font-family="ui-monospace,Menlo,Consolas,monospace">GPIO4</text>
+<text x="470" y="132.0" fill="#8b949e" font-size="11.5" text-anchor="end" font-family="ui-monospace,Menlo,Consolas,monospace">I2S_WS</text>
+<circle cx="500" cy="128.0" r="5.5" fill="#58a6ff"/>
+</g>
+<g class="pinrow" data-idx="1">
+<rect x="78" y="159.0" width="416" height="50" rx="9" fill="transparent" class="hit"/>
+<text x="96" y="189.0" fill="#58a6ff" font-size="16" font-weight="700" font-family="ui-monospace,Menlo,Consolas,monospace">GPIO5</text>
+<text x="470" y="188.0" fill="#8b949e" font-size="11.5" text-anchor="end" font-family="ui-monospace,Menlo,Consolas,monospace">I2S_SCK</text>
+<circle cx="500" cy="184.0" r="5.5" fill="#58a6ff"/>
+</g>
+<g class="pinrow" data-idx="2">
+<rect x="78" y="215.0" width="416" height="50" rx="9" fill="transparent" class="hit"/>
+<text x="96" y="245.0" fill="#d29922" font-size="16" font-weight="700" font-family="ui-monospace,Menlo,Consolas,monospace">GPIO6</text>
+<text x="470" y="244.0" fill="#8b949e" font-size="11.5" text-anchor="end" font-family="ui-monospace,Menlo,Consolas,monospace">I2S_MIC_DIN</text>
+<circle cx="500" cy="240.0" r="5.5" fill="#d29922"/>
+</g>
+<g class="pinrow" data-idx="3">
+<rect x="78" y="271.0" width="416" height="50" rx="9" fill="transparent" class="hit"/>
+<text x="96" y="301.0" fill="#58a6ff" font-size="16" font-weight="700" font-family="ui-monospace,Menlo,Consolas,monospace">GPIO7</text>
+<text x="470" y="300.0" fill="#8b949e" font-size="11.5" text-anchor="end" font-family="ui-monospace,Menlo,Consolas,monospace">I2S_SPK_DOUT</text>
+<circle cx="500" cy="296.0" r="5.5" fill="#58a6ff"/>
+</g>
+<g class="pinrow" data-idx="4">
+<rect x="78" y="327.0" width="416" height="50" rx="9" fill="transparent" class="hit"/>
+<text x="96" y="357.0" fill="#58a6ff" font-size="16" font-weight="700" font-family="ui-monospace,Menlo,Consolas,monospace">GPIO15</text>
+<text x="470" y="356.0" fill="#8b949e" font-size="11.5" text-anchor="end" font-family="ui-monospace,Menlo,Consolas,monospace">I2S_BCLK</text>
+<circle cx="500" cy="352.0" r="5.5" fill="#58a6ff"/>
+</g>
+<g class="pinrow" data-idx="5">
+<rect x="78" y="383.0" width="416" height="50" rx="9" fill="transparent" class="hit"/>
+<text x="96" y="413.0" fill="#58a6ff" font-size="16" font-weight="700" font-family="ui-monospace,Menlo,Consolas,monospace">GPIO16</text>
+<text x="470" y="412.0" fill="#8b949e" font-size="11.5" text-anchor="end" font-family="ui-monospace,Menlo,Consolas,monospace">I2S_LRCK</text>
+<circle cx="500" cy="408.0" r="5.5" fill="#58a6ff"/>
+</g>
+<g class="pinrow" data-idx="6">
+<rect x="78" y="439.0" width="416" height="50" rx="9" fill="transparent" class="hit"/>
+<text x="96" y="469.0" fill="#a371f7" font-size="16" font-weight="700" font-family="ui-monospace,Menlo,Consolas,monospace">GPIO41</text>
+<text x="470" y="468.0" fill="#8b949e" font-size="11.5" text-anchor="end" font-family="ui-monospace,Menlo,Consolas,monospace">I2C_DATA</text>
+<circle cx="500" cy="464.0" r="5.5" fill="#a371f7"/>
+</g>
+<g class="pinrow" data-idx="7">
+<rect x="78" y="495.0" width="416" height="50" rx="9" fill="transparent" class="hit"/>
+<text x="96" y="525.0" fill="#58a6ff" font-size="16" font-weight="700" font-family="ui-monospace,Menlo,Consolas,monospace">GPIO42</text>
+<text x="470" y="524.0" fill="#8b949e" font-size="11.5" text-anchor="end" font-family="ui-monospace,Menlo,Consolas,monospace">I2C_CLOCK</text>
+<circle cx="500" cy="520.0" r="5.5" fill="#58a6ff"/>
+</g>
+</svg>
+<script id="pindata" type="application/json">[{"index": 0, "pin": "GPIO4", "net": "NET_I2S_MIC_WS", "component": "U1", "peripheral": "MK1", "peripheral_model": "INMP441 / I2S_MIC", "function": "I2S_WS", "direction": "output", "risk": "", "level": ""}, {"index": 1, "pin": "GPIO5", "net": "NET_I2S_MIC_SCK", "component": "U1", "peripheral": "MK1", "peripheral_model": "INMP441 / I2S_MIC", "function": "I2S_SCK", "direction": "output", "risk": "", "level": ""}, {"index": 2, "pin": "GPIO6", "net": "NET_I2S_MIC_DIN", "component": "U1", "peripheral": "MK1", "peripheral_model": "INMP441 / I2S_MIC", "function": "I2S_MIC_DIN", "direction": "input", "risk": "", "level": ""}, {"index": 3, "pin": "GPIO7", "net": "NET_I2S_SPK_DOUT", "component": "U1", "peripheral": "U2", "peripheral_model": "MAX98357A / I2S_AMP", "function": "I2S_SPK_DOUT", "direction": "output", "risk": "", "level": ""}, {"index": 4, "pin": "GPIO15", "net": "NET_I2S_SPK_BCLK", "component": "U1", "peripheral": "U2", "peripheral_model": "MAX98357A / I2S_AMP", "function": "I2S_BCLK", "direction": "output", "risk": "", "level": ""}, {"index": 5, "pin": "GPIO16", "net": "NET_I2S_SPK_LRCK", "component": "U1", "peripheral": "U2", "peripheral_model": "MAX98357A / I2S_AMP", "function": "I2S_LRCK", "direction": "output", "risk": "", "level": ""}, {"index": 6, "pin": "GPIO41", "net": "NET_I2C_SDA", "component": "U1", "peripheral": "DS1", "peripheral_model": "OLED 0.91\" 128x32 / SSD1306", "function": "I2C_DATA", "direction": "bidirectional", "risk": "", "level": ""}, {"index": 7, "pin": "GPIO42", "net": "NET_I2C_SCL", "component": "U1", "peripheral": "DS1", "peripheral_model": "OLED 0.91\" 128x32 / SSD1306", "function": "I2C_CLOCK", "direction": "output", "risk": "", "level": ""}]</script></section>
+  <section class="lower">
+    <div class="panel">
+      <h3>校验结论</h3>
+      <div class="risk ok"><span class="badge">通过</span><span class="risk-msg">未发现重复占用、strapping 冲突或保留脚误用</span></div>
+    </div>
+    <div class="panel detail">
+      <h3>引脚详情</h3>
+      <div id="detail"><span class="empty">点击左侧任一引脚查看网表原始记录</span></div>
+    </div>
+    <div class="panel">
+      <h3>图例</h3>
+      <div class="legend">
+        <span><i style="background:var(--out)"></i>输出</span>
+        <span><i style="background:var(--in)"></i>输入</span>
+        <span><i style="background:var(--bi)"></i>双向</span>
+        <span><i style="background:var(--err)"></i>风险</span>
+      </div>
+      <p class="empty" style="margin:12px 0 0">连线指到节点里具体那一行网络；红虚线＝阻断项。</p>
+    </div>
+  </section>
+</main>
+
+<script>
+(function(){
+  var data = JSON.parse(document.getElementById('pindata').textContent || '[]');
+  var svg = document.getElementById('pinmap');
+  var detail = document.getElementById('detail');
+  var rows = Array.prototype.slice.call(svg.querySelectorAll('.pinrow'));
+  var wires = Array.prototype.slice.call(svg.querySelectorAll('.wire'));
+  var current = -1;
+
+  function clearActive(){
+    rows.forEach(function(r){ r.classList.remove('active'); });
+    wires.forEach(function(w){ w.classList.remove('active'); });
+    svg.classList.remove('dim');
+  }
+
+  function showDetail(idx){
+    var d = data[idx];
+    if(!d){ return; }
+    detail.innerHTML =
+      '<dl>' +
+      '<dt>网表网络</dt><dd>' + d.net + '</dd>' +
+      '<dt>芯片引脚</dt><dd>' + d.pin + '</dd>' +
+      '<dt>元件</dt><dd>' + (d.component || '—') + '</dd>' +
+      '<dt>外设</dt><dd>' + ((d.peripheral || '—') +
+        (d.peripheral_model ? '（' + d.peripheral_model + '）' : '')) + '</dd>' +
+      '<dt>推断功能</dt><dd>' + d.function + '</dd>' +
+      '<dt>方向</dt><dd>' + d.direction + '</dd>' +
+      '<dt>风险</dt><dd style="color:' +
+      (d.level === 'error' ? '#f85149' : (d.level === 'warn' ? '#d29922' : '#7d8590')) + '">' +
+      (d.risk || '无') + '</dd>' +
+      '</dl>';
+  }
+
+  rows.forEach(function(row){
+    var idx = Number(row.getAttribute('data-idx'));
+    row.addEventListener('mouseenter', function(){
+      svg.classList.add('dim');
+      row.classList.add('active');
+      if(wires[idx]) wires[idx].classList.add('active');
+    });
+    row.addEventListener('mouseleave', function(){ clearActive(); });
+    row.addEventListener('click', function(){
+      current = idx;
+      showDetail(idx);
+    });
+  });
+
+  document.querySelectorAll('.toolbar button').forEach(function(btn){
+    btn.addEventListener('click', function(){
+      document.querySelectorAll('.toolbar button').forEach(function(b){ b.classList.remove('on'); });
+      btn.classList.add('on');
+      var f = btn.getAttribute('data-filter');
+      rows.forEach(function(row, i){
+        var d = data[i] || {};
+        var keep = f === 'all'
+          || (f === 'risk' && !!d.risk)
+          || (f !== 'risk' && d.direction === f);
+        row.style.display = keep ? '' : 'none';
+        if(wires[i]) wires[i].style.display = keep ? '' : 'none';
+      });
+    });
+  });
+
+  if(data.length){ showDetail(0); }
+})();
+</script>
+</body>
+</html>

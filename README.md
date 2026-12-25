@@ -22,12 +22,13 @@ PinPilot 把**工程网表作为 AI 上下文**，把**实物板作为验证终�
 
 - ✅ 实质接入嘉立创 EDA CLI / 工程文件，导出并解析原生 Protel2 网表（非预设假结果；已用真实工程跑通导出）
 - ✅ 从网表识别主控芯片与外设连接，自动生成 `pinmux.csv` 引脚复用表
-- ✅ 接入大模型（DeepSeek / 通义千问 / 智谱 / 硅基流动 已实测通过；MiniMax / Claude / Kimi 已注册）生成 BSP 初始化与外设驱动代码
+- ✅ 接入大模型（**DeepSeek / 通义千问 / 智谱 / 硅基流动 / Kimi 5 家 × 3 案例 = 15 组全 PASS**；MiniMax / Claude 已注册待 Key）生成 BSP 初始化与外设驱动代码；多厂商横向对比见 `docs/provider_matrix.html`
+- ✅ 「外设型号 + 引脚名」双判据推断功能：网络名不规范（如 N1 / Net-(U1-SDA)）时仍能识别 SSD1306 / INMP441 / MAX98357A / WS2812 的 I2C / I2S / RGB 引脚与方向
 - ✅ 编译 + 烧录 + 串口回读，硬件在环验证（HIL）
 - ✅ 失败时把错误回灌模型自动改版重验（Workflow 闭环）
 - ✅ 同套 Workflow 覆盖 ESP32-S3 / ESP32 / ESP8266 / ESP-01 四种芯片
 - ✅ 引脚映射可视化：`viz` 子命令输出离线单文件 HTML，芯片引脚 ↔ 外设节点连线可交互，重复占用 / strapping / 保留脚 / 仅输入脚当场标红
-- ✅ 本地 Web 控制台：`serve` 子命令起一个只监听回环地址的控制台，浏览器里点四下走完「解析 → 生成 → 编译烧录 → 串口回读」，四阶段进度与日志实时推送（SSE），零前端框架、零外网依赖
+- ✅ 本地 Web 控制台：`serve` 子命令起一个只监听回环地址的控制台，浏览器里点四步走完「解析 → 生成 → 编译烧录 → 串口回读 → 结构化错误回灌自动修复」，进度与日志实时推送（SSE），零前端框架、零外网依赖；支持历史存档「一键复跑」与并发任务保护
 - ✅ 内置芯片手册约束：4 款芯片的引脚能力（ADC 通道 / DAC / 触摸 / strapping / 保留脚 / 固定功能）落成本地 JSON，生成前作为硬约束注入 prompt，生成后逐脚审计；「把 LED 接到 U0TXD 上」这类会导致串口哑掉的工程，编译前就被拦下
 - ✅ 结构化错误回灌：验证不通过时不把整段日志甩给模型，而是拆成「错误类别 + 文件:行:列 + 报错原文 + 出错那行源码」再回灌，只让它修这些错；修复后重验，直到通过或到轮数上限
 
@@ -119,6 +120,12 @@ python -m pinpilot.cli pins --chip esp32s3 --need adc1    # 按能力找脚
 
 # 带结构化错误回灌的自我修复（固件会被原地改写为修复结果）
 python -m pinpilot.cli fix --netlist ./netlist.json --code ./broken.ino --port COM5 --rounds 2
+
+# 重建多厂商 × 三案例实测矩阵可视化页（离线单文件 HTML）
+python tools/make_provider_matrix.py
+
+# 用 8 脚全外设实测接线（SSD1306 + INMP441 + MAX98357A）生成引脚图
+python -m pinpilot.cli viz --netlist tests/fixtures/xiaozhi_compact_wifi_8pin.json --out pinmap_8pin.html
 ```
 
 ---
@@ -128,6 +135,7 @@ python -m pinpilot.cli fix --netlist ./netlist.json --code ./broken.ino --port C
 - **自动修复可能删减未报错的功能逻辑。** `fix` 回灌后模型倾向交出“最简可编译版本”，实测出现过修好 `LED_PIN` 未声明后，把未报错的按键读取与 I2C 初始化一并删掉的情况。验证链路只能证明“烧进去了、标记打出来了”，证明不了“外设功能都还在”，修复产物需人工核对功能完整性。
 - **串口验证只认 PINPilot_OK 标记。** 标记是整条闭环的锚点，模型一旦改写后缀（实测出现过 `:SETUP`、`:BOOT`）会直接判失败，这是有意为之，不是误报。
 - **手册数据覆盖 4 款芯片。** ESP32-S3 / ESP32 / ESP8266 / ESP-01 之外的型号会跳过手册审计，只做网表级静态校验。
+- **`.eprj3` 文件夹工程**：`eda_bridge.py` 支持 `.eprj/.eprj2/.eprj3/.elib` 同一 CLI 链路，但仓内已归档的真实导出样例是 `.eprj2`；Yuzuki 开源工程网表来自网页版导出，未归档 `.eprj3` 导出样例。
 
 ## 测试案例（3 个可运行案例）
 
@@ -176,14 +184,16 @@ python tests/test_case1_esp32s3_gpio.py
 python tools/bench_providers.py deepseek qwen zhipu siliconflow moonshot
 ```
 
-结果落 `docs/provider_bench.json`（逐组耗时 / token / 静态校验结论 / 产物文件名），明细见 `docs/模型实测记录.md`「多厂商横向矩阵」。2026-12-25 实测：**15 组全部通过，零幻觉引脚**；`qwen-plus` 8.4–9.4s 最快，`deepseek-v4-pro` 因 reasoning tokens 占 55%–96% 耗时 32–87s，`kimi-k3` 9.0–37.3s。脚本对 429 / 5xx 自带指数退避，评测机限流时不会直接失败。
+结果落 `docs/provider_bench.json`（逐组耗时 / token / 静态校验结论 / 产物文件名），`python tools/make_provider_matrix.py` 生成离线可视化对比页 `docs/provider_matrix.html`（控制台「📊 多厂商实测矩阵」也可直接打开），明细见 `docs/模型实测记录.md`「多厂商横向矩阵」。2026-12-25 实测：**15 组全部通过，零幻觉引脚**；`qwen-plus` 8.4–9.4s 最快，`deepseek-v4-pro` 因 reasoning tokens 占 55%–96% 耗时 32–87s，`kimi-k3` 9.0–37.3s。脚本对 429 / 5xx 自带指数退避，评测机限流时不会直接失败。
 
 > 接入新厂商无需改生成/校验逻辑：`pinpilot/llm.py` 的 `OpenAICompatibleProvider` 声明 `name` / `base_url` / `model`（及可选 `base_env` / `model_env`）五个类属性即可，Key 默认读 `<NAME>_API_KEY`。
 > 模型名与端点可经环境变量覆盖：`DEEPSEEK_MODEL` / `DASHSCOPE_MODEL` / `DASHSCOPE_BASE_URL` / `ZHIPU_MODEL` / `SILICONFLOW_MODEL` / `MOONSHOT_MODEL`。
 
 ## 演示视频
 
-见 `演示视频脚本.md`（含分镜、时长、话术、异常处理演示）。发布平台不限，须带话题 `#嘉立创EDA AI生态热身赛`，评审期间保持可访问。
+- 主片 `demo_pinpilot.mp4`：61 秒 / 1920×1080 / 25fps，8 段配音，已发布抖音 / 小红书 / 快手（链接见 `docs/提交材料清单.md`），简介含 `#嘉立创EDA AI生态热身赛`。
+- 异常处理专片 `demo_pinpilot_err.mp4`：71.78 秒 / 1920×1080 / 25fps，7 段配音，逐段展示「静态拦幻觉引脚 → 真实编译报错 → 结构化错误回灌改版一轮通过 → USB 口条件变化自动处理」，随公开仓库提供，可直接点击播放。
+- 分镜、时长、话术与重制脚本见 `演示视频脚本.md`、`tools/video/`。
 
 ## 目标验收表
 
@@ -201,15 +211,16 @@ python -m pinpilot.cli serve            # 默认 http://127.0.0.1:8770/
 
 只监听回环地址，工程文件不出本机；前后端都是标准库，没有前端框架、没有构建步骤。
 
-**可视化**——右栏三段并排：引脚映射 SVG（按元件分组、冲突引脚标红）、固件代码全文、带时间戳的运行日志；验证后自动生成单文件体检报告（`/api/artifact?kind=report`）。
+**可视化**——右栏三段并排：引脚映射 SVG（按外设元件分组、显示 SSD1306/INMP441 等器件型号、冲突引脚标红、点击看网表原始行）、固件代码全文、带时间戳的运行日志；验证后自动生成单文件体检报告（`/api/artifact?kind=report`）。另有多厂商实测矩阵页 `/api/matrix`（或 `docs/provider_matrix.html`）。
 
-**可交互**——左侧点三步走完整个闭环，每步都是真实执行、进度用 SSE 实时推：
+**可交互**——左侧点四步走完整个闭环，每步都是真实执行、进度用 SSE 实时推：
 
 | 步骤 | 做什么 | 产物 |
 |---|---|---|
-| 1 · 解析网表 | 读 `.eprj*/.elib/.net/.json`，出引脚复用表 | 引脚图 + 风险统计 |
+| 1 · 解析网表 | 读 `.eprj*/.elib/.net/.json`，出引脚复用表（型号+引脚双判据） | 引脚图 + 风险统计 |
 | 2 · 调模型生成 | 按网表约束生成 `.ino`（7 家厂商可选） | 代码全文 |
 | 3 · 编译/烧录/串口 | arduino-cli 编译 → 烧录 → 回读 `PINPilot_OK` | 四项体检结论 |
+| 4 · 失败自动修复 | 抽取结构化错误 → 回灌模型最小改动 → 重验，逐轮显示 | 改版固件 + 修复报告 |
 
 **可回溯**——每次点「1」都开一次运行存档，落到 `runs/<时间戳>-<芯片>-<厂商>/`：
 
@@ -223,7 +234,7 @@ runs/20261225-084113-esp32s3-web/
 └── report.html    当时的体检报告
 ```
 
-界面右上「🗂 历史运行」抽屉按时间倒序列出全部存档，点任一条即回放：阶段时间线（哪一步耗时多少、错在哪）、产物一键直取、代码原文（不重新生成）。命令行同样可查：
+界面右上「🗂 历史运行」抽屉按时间倒序列出全部存档，点任一条即回放：阶段时间线（哪一步耗时多少、错在哪）、修复回灌轮次、产物一键直取、代码原文（不重新生成）；每条卡片带「↻ 一键复跑」按钮，复用该次 `parsed.json` 开一条新运行，免去重开 EDA 工程。命令行同样可查：
 
 ```bash
 python -m pinpilot.cli runs                              # 列表 + 总览（PASS/FAIL、厂商、平均耗时）
@@ -242,35 +253,43 @@ esp32-pinpilot/
 ├── 立项书.md                 报名立项材料
 ├── 目标验收表.md             验收对照表
 ├── 演示视频脚本.md           视频分镜脚本
+├── demo_pinpilot.mp4         61s 主片（已发布抖音/小红书/快手）
+├── demo_pinpilot_err.mp4     71.78s 异常处理专片（失败→回灌→通过）
 ├── requirements.txt
 ├── pinpilot/                 核心包
-│   ├── cli.py                CLI 入口
+│   ├── cli.py                CLI 入口（parse/generate/viz/pins/fix/report/serve/run/runs）
 │   ├── eda_bridge.py         嘉立创 EDA CLI / 工程文件接入与 Protel2 解析
-│   ├── netlist_parser.py     网表解析 + 引脚复用表生成
-│   ├── llm.py                多模型适配层
-│   ├── codegen.py            BSP/驱动代码生成
-│   ├── verifier.py           编译/烧录/串口验证
-│   ├── viz.py                引脚映射可视化（离线单文件 HTML）
+│   ├── netlist_stdnet.py     标准版位置式网表解析
+│   ├── netlist_parser.py     网表解析 + 引脚复用表生成（型号+引脚双判据）
+│   ├── llm.py                7 家多模型适配层
+│   ├── codegen.py            BSP/驱动代码生成（注入外设型号与手册约束）
+│   ├── verifier.py           静态/编译/烧录/串口四阶段验证
+│   ├── viz.py                引脚映射可视化（离线单文件 HTML，网表级风险联查）
 │   ├── report.py             硬件在环体检报告（离线单文件 HTML）
-│   ├── server.py             本地 Web 控制台（标准库 http.server + SSE，无前端框架）
+│   ├── matrix.py             多厂商横向实测矩阵可视化（离线单文件 HTML）
+│   ├── server.py             本地 Web 控制台（标准库 ThreadingHTTPServer + SSE）
 │   ├── runs.py               运行存档（可回溯化）：run 落盘、列表、载入、产物直取
 │   ├── datasheet.py          芯片引脚能力检索 / 审计 / 生成前约束注入
 │   ├── repair.py             结构化错误解析 + 回灌修复闭环
 │   └── datasheets/           4 款芯片的引脚手册结构化数据（esp32s3 / esp32 / esp8266 / esp01）
 ├── tools/
 │   ├── bench_providers.py    多厂商 × 三案例横向实测矩阵（429 自动退避、断点续跑）
-│   └── video/                演示视频素材与合成脚本
-├── tests/                    3 个可运行测试案例 + 解析/存档单测
-│   ├── test_case1_esp32s3_gpio.py
-│   ├── test_case2_esp8266_wifi.py
-│   ├── test_case3_esp01_at.py
+│   ├── make_provider_matrix.py  从 provider_bench.json 生成矩阵可视化页
+│   ├── read_boot_log.py      复位并抓取串口启动日志
+│   └── video/                演示视频卡片/配音/合成脚本（路径相对仓库根）
+├── hil/                      硬件在环自检固件（8 脚全外设 I2C/I2S 实测）
+├── tests/                    3 个可运行测试案例 + 15 项离线回归（共 19 项）
+│   ├── test_case{1,2,3}_*.py
 │   ├── test_protel2_parser.py
-│   ├── test_runs_archive.py  存档写入/载入/列表 + 路径穿越防护
-│   └── fixtures/             网表样例（含真实工程导出网表）
+│   ├── test_runs_archive.py
+│   ├── test_pinmux_inference.py
+│   ├── test_viz_detect_issues.py
+│   ├── test_provider_matrix.py
+│   ├── test_server_api.py
+│   └── fixtures/             网表样例（含真实 `.eprj2` / 开源工程 / 8 脚全外设导出）
 ├── runs/                     运行存档（本机数据，不入库；PINPILOT_RUNS_DIR 可改）
-├── generated_case1_deepseek.ino / generated_case1_qwen.ino
-├── generated_case2_qwen.ino / generated_case3_qwen.ino   真实 API 生成产物留档
-└── docs/                     立项书、环境就绪清单、模型实测记录
+├── generated_case{1,2,3}_*.ino  15 个真实模型产物留档
+└── docs/                     立项/验收/实测/提交材料/矩阵与引脚图可视化/交接书
 ```
 
 ## 参赛信息

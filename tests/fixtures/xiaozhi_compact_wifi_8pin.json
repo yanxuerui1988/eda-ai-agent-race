@@ -1,0 +1,23 @@
+{
+  "meta": {
+    "source": "小智 AI 完整功能体（bread-compact-wifi）实物接线，引脚取自板上运行的 xiaozhi v2.2.4 启动日志与官方板型配置",
+    "chip": "ESP32-S3",
+    "note": "8 个功能脚：SSD1306 屏 I2C 2 脚 + INMP441 麦 I2S 3 脚 + MAX98357A 喇叭 I2S 3 脚；灯脚 GPIO48 不计入"
+  },
+  "components": [
+    {"ref": "U1", "value": "ESP32-S3-WROOM-1", "model": "ESP32-S3"},
+    {"ref": "DS1", "value": "OLED 0.91\" 128x32", "model": "SSD1306"},
+    {"ref": "MK1", "value": "INMP441", "model": "I2S_MIC"},
+    {"ref": "U2", "value": "MAX98357A", "model": "I2S_AMP"}
+  ],
+  "nets": [
+    {"name": "NET_I2C_SDA", "pins": [{"component": "U1", "pin": "GPIO41"}, {"component": "DS1", "pin": "SDA"}]},
+    {"name": "NET_I2C_SCL", "pins": [{"component": "U1", "pin": "GPIO42"}, {"component": "DS1", "pin": "SCL"}]},
+    {"name": "NET_I2S_MIC_WS", "pins": [{"component": "U1", "pin": "GPIO4"}, {"component": "MK1", "pin": "WS"}]},
+    {"name": "NET_I2S_MIC_SCK", "pins": [{"component": "U1", "pin": "GPIO5"}, {"component": "MK1", "pin": "SCK"}]},
+    {"name": "NET_I2S_MIC_DIN", "pins": [{"component": "U1", "pin": "GPIO6"}, {"component": "MK1", "pin": "SD"}]},
+    {"name": "NET_I2S_SPK_DOUT", "pins": [{"component": "U1", "pin": "GPIO7"}, {"component": "U2", "pin": "DIN"}]},
+    {"name": "NET_I2S_SPK_BCLK", "pins": [{"component": "U1", "pin": "GPIO15"}, {"component": "U2", "pin": "BCLK"}]},
+    {"name": "NET_I2S_SPK_LRCK", "pins": [{"component": "U1", "pin": "GPIO16"}, {"component": "U2", "pin": "LRC"}]}
+  ]
+}

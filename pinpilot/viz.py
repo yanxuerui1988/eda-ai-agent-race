@@ -39,11 +39,63 @@ def _esc(value: Any) -> str:
     return html.escape(str(value), quote=True)
 
 
-def detect_issues(parsed: Dict[str, Any]) -> List[Dict[str, Any]]:
-    """按网表与芯片约束找出引脚风险，返回结构化列表。"""
+# 功能 → 外设端应当出现的引脚名（用于网表两端引脚语义对账）
+_EXPECTED_PERIPH_PINS = {
+    "I2C_DATA": {"SDA", "SDA1", "DATA"},
+    "I2C_CLOCK": {"SCL", "SCL1", "CLK"},
+    "I2S_WS": {"WS", "LRCK", "L/R"},
+    "I2S_SCK": {"SCK", "BCLK", "CLK"},
+    "I2S_BCLK": {"BCLK", "SCK"},
+    "I2S_LRCK": {"LRC", "LRCK", "WS"},
+    "I2S_MIC_DIN": {"SD", "DOUT", "DATA"},
+    "I2S_SPK_DOUT": {"DIN", "SDIN", "DATA"},
+}
+
+
+def detect_issues(parsed: Dict[str, Any],
+                  netlist: Dict[str, Any] | None = None) -> List[Dict[str, Any]]:
+    """按网表与芯片约束找出引脚风险，返回结构化列表。
+
+    只吃 parsed 时能查「引脚是否属于该芯片 / strapping / 重复占用」；
+    传入原始 netlist 时额外查「同一网络短接主控两脚」「总线两端引脚语义对不上」
+    这类只有看网表原文才能发现的冲突。
+    """
     chip = (parsed.get("chip") or "").lower()
     rows = parsed.get("pinmux", [])
     issues: List[Dict[str, Any]] = []
+
+    # 0) 网表级校验：同一网络上的主控引脚与外设引脚语义对账
+    if netlist:
+        from .netlist_parser import NetlistParser
+
+        masters = NetlistParser._master_refs(netlist)  # noqa: SLF001 同包内部约定
+        by_row = {(r["net"], r["chip_pin"]): r for r in rows}
+        for net in netlist.get("nets", []):
+            name = net.get("name", "")
+            pins = net.get("pins", [])
+            master_pins = [p for p in pins if p.get("component", "") in masters]
+            if len(master_pins) > 1:
+                ref_list = "/".join(f"{p['component']}-{p['pin']}" for p in master_pins)
+                issues.append({
+                    "level": "error", "kind": "net_short",
+                    "pin": _pin_num(master_pins[0]["pin"]),
+                    "nets": [name],
+                    "msg": f"网络 {name} 直接把主控多个脚短接在一起：{ref_list}",
+                })
+            periph = [p for p in pins if p.get("component", "") and p.get("component", "") not in masters]
+            if len(master_pins) == 1 and len(periph) == 1:
+                row = by_row.get((name, master_pins[0]["pin"]))
+                if row:
+                    func = row.get("function", "")
+                    expected = _EXPECTED_PERIPH_PINS.get(func)
+                    ppin = periph[0].get("pin", "").strip().upper()
+                    if expected and ppin not in expected and ppin not in ("", "1", "2"):
+                        issues.append({
+                            "level": "warn", "kind": "pin_mismatch",
+                            "pin": _pin_num(row["chip_pin"]), "nets": [name],
+                            "msg": f"网络 {name} 两端语义不符：主控侧判为 {func}，"
+                                   f"外设 {periph[0]['component']} 侧引脚却是 {ppin}",
+                        })
 
     # 1) 同一 GPIO 被多个网络占用（网表自相矛盾或原理图重复标注）
     by_pin: Dict[str, List[Dict[str, Any]]] = {}
@@ -113,7 +165,7 @@ def _group_by_component(rows: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
     order: List[str] = []
     bucket: Dict[str, List[Dict[str, Any]]] = {}
     for row in rows:
-        comp = row.get("component") or "—"
+        comp = row.get("peripheral") or row.get("component") or "—"
         if comp not in bucket:
             bucket[comp] = []
             order.append(comp)
@@ -121,8 +173,10 @@ def _group_by_component(rows: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
     out = []
     for comp in order:
         pins = bucket[comp]
+        models = sorted({p.get("peripheral_model", "") for p in pins if p.get("peripheral_model")})
         out.append({
             "component": comp,
+            "model": " · ".join(models),
             "pins": pins,
             "functions": sorted({p.get("function", "") for p in pins}),
         })
@@ -175,7 +229,10 @@ def _build_svg(parsed: Dict[str, Any], issues: List[Dict[str, Any]]) -> str:
             f'height="{box_h}" rx="14" fill="#141d29" stroke="#2b3646" stroke-width="1.2"/>')
         add(f'<text x="{node_box[0] + 20}" y="{node_y + 26:.1f}" fill="#c9d1d9" font-size="15" '
             f'font-weight="700" font-family="ui-monospace,Menlo,Consolas,monospace">'
-            f'{_esc(grp["component"])}</text>')
+            f'{_esc(grp["component"])}'
+            + (f'<tspan fill="#7d8590" font-size="11.5" font-weight="400">'
+               f'  {_esc(grp.get("model", ""))}</tspan>' if grp.get("model") else "")
+            + '</text>')
         add(f'<text x="{node_box[0] + 20}" y="{node_y + 45:.1f}" fill="#7d8590" font-size="11" '
             f'font-family="ui-monospace,Menlo,Consolas,monospace">'
             f'{_esc(" · ".join(grp["functions"]))}</text>')
@@ -236,6 +293,8 @@ def _build_svg(parsed: Dict[str, Any], issues: List[Dict[str, Any]]) -> str:
             "pin": row["chip_pin"],
             "net": row["net"],
             "component": row.get("component", ""),
+            "peripheral": row.get("peripheral", ""),
+            "peripheral_model": row.get("peripheral_model", ""),
             "function": row.get("function", ""),
             "direction": row.get("direction", ""),
             "risk": top["msg"] if top else "",
@@ -246,10 +305,16 @@ def _build_svg(parsed: Dict[str, Any], issues: List[Dict[str, Any]]) -> str:
 
 
 def build_html(parsed: Dict[str, Any], issues: List[Dict[str, Any]],
-               meta: Dict[str, Any] | None = None) -> str:
+               meta: Dict[str, Any] | None = None,
+               netlist: Dict[str, Any] | None = None) -> str:
     """拼装完整 HTML 文档（内联样式与脚本，无外部请求）。"""
     meta = meta or {}
     rows = parsed.get("pinmux", [])
+    if netlist is not None:
+        # 与原始网表合查：把「同一网络短接主控两脚」「总线两端语义不符」并进风险区
+        known = {(i["kind"], i["pin"], tuple(i.get("nets") or [])) for i in issues}
+        issues = issues + [i for i in detect_issues(parsed, netlist)
+                           if (i["kind"], i["pin"], tuple(i.get("nets") or [])) not in known]
     svg = _build_svg(parsed, issues)
 
     err_n = sum(1 for i in issues if i["level"] == "error")
@@ -396,6 +461,8 @@ def build_html(parsed: Dict[str, Any], issues: List[Dict[str, Any]],
       '<dt>网表网络</dt><dd>' + d.net + '</dd>' +
       '<dt>芯片引脚</dt><dd>' + d.pin + '</dd>' +
       '<dt>元件</dt><dd>' + (d.component || '—') + '</dd>' +
+      '<dt>外设</dt><dd>' + ((d.peripheral || '—') +
+        (d.peripheral_model ? '（' + d.peripheral_model + '）' : '')) + '</dd>' +
       '<dt>推断功能</dt><dd>' + d.function + '</dd>' +
       '<dt>方向</dt><dd>' + d.direction + '</dd>' +
       '<dt>风险</dt><dd style="color:' +
@@ -448,7 +515,7 @@ def build_html(parsed: Dict[str, Any], issues: List[Dict[str, Any]],
         "__STAMP__": _esc(stamp),
         "__NETS__": str(len({r["net"] for r in rows})),
         "__PINS__": str(len(rows)),
-        "__COMPS__": str(len({r.get("component") for r in rows})),
+        "__COMPS__": str(len({(r.get("peripheral") or r.get("component")) for r in rows})),
         "__RISKS__": str(len(issues)),
         "__ERR__": str(err_n),
         "__WARN__": str(warn_n),
@@ -462,10 +529,14 @@ def build_html(parsed: Dict[str, Any], issues: List[Dict[str, Any]],
 
 
 def render_pinmap(parsed: Dict[str, Any], out_path: str,
-                  meta: Dict[str, Any] | None = None) -> Dict[str, Any]:
-    """生成引脚映射 HTML，返回已写入的路径与统计信息。"""
-    issues = detect_issues(parsed)
-    doc = build_html(parsed, issues, meta)
+                  meta: Dict[str, Any] | None = None,
+                  netlist: Dict[str, Any] | None = None) -> Dict[str, Any]:
+    """生成引脚映射 HTML，返回已写入的路径与统计信息。
+
+    传入 netlist 时联查网表原文级冲突（主控多脚短接、总线两端语义不符）。
+    """
+    issues = detect_issues(parsed, netlist)
+    doc = build_html(parsed, issues, meta)  # 已含网表级风险，无需重复合并
     with open(out_path, "w", encoding="utf-8") as fh:
         fh.write(doc)
     return {

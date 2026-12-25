@@ -4,7 +4,8 @@ import os
 from PIL import Image, ImageDraw, ImageFont
 
 W, H = 1920, 1080
-OUT = r'C:\Users\Administrator\WorkBuddy\esp32-pinpilot\.tmp_video\cards'
+ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+OUT = os.path.join(ROOT, '.tmp_video', 'cards')
 BG = (12, 14, 18)
 BAR = (32, 36, 44)
 DIM = (140, 148, 160)
@@ -24,7 +25,7 @@ def has_cjk(s):
 
 
 # ---------- 串口卡 ----------
-raw = open(r'C:\Users\Administrator\WorkBuddy\esp32-pinpilot\.tmp_video\serial_out.txt',
+raw = open(os.path.join(ROOT, '.tmp_video', 'serial_out.txt'),
            encoding='utf-8').read().splitlines()
 
 img = Image.new('RGB', (W, H), BG)
