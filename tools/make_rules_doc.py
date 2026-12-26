@@ -78,10 +78,23 @@ def render() -> str:
 
 def main():
     out = os.path.join(ROOT, "docs", "规则库.md")
+    text = render()
+    if "--check" in sys.argv[1:]:
+        # 只核对不写盘：CI / 本地自检用（docs/规则库.md 必须与 rules.py 渲染结果逐字一致）
+        cur = ""
+        if os.path.exists(out):
+            with open(out, encoding="utf-8", newline="") as fh:
+                cur = fh.read().replace("\r\n", "\n")
+        if cur != text:
+            print("FAIL: docs/规则库.md 与 pinpilot/rules.py 不一致；请运行 python tools/make_rules_doc.py 重新生成")
+            return 1
+        print(f"OK: docs/规则库.md 与 pinpilot/rules.py 一致（{len(rules.catalog())} 条规则）")
+        return 0
     with open(out, "w", encoding="utf-8", newline="\n") as fh:
-        fh.write(render())
+        fh.write(text)
     print(f"写出 {os.path.relpath(out, ROOT)}（{len(rules.catalog())} 条规则）")
+    return 0
 
 
 if __name__ == "__main__":
-    main()
+    sys.exit(main())

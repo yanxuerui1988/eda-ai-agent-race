@@ -1,0 +1,13 @@
+C:\Users\Administrator\AppData\Local\Temp\pinpilot_case1_4lkdw09k\case_qwen\case_qwen.ino:3:17: error: 'GPIO21' was not declared in this scope
+ #define LED_PIN GPIO21  // 从网表中选取未占用且可用的 GPIO21（IO21）
+                 ^~~~~~
+C:\Users\Administrator\AppData\Local\Temp\pinpilot_case1_4lkdw09k\case_qwen\case_qwen.ino:6:35: note: in expansion of macro 'LED_PIN'
+ Adafruit_NeoPixel strip(NUM_LEDS, LED_PIN, NEO_GRB + NEO_KHZ800);
+                                   ^~~~~~~
+C:\Users\Administrator\AppData\Local\Temp\pinpilot_case1_4lkdw09k\case_qwen\case_qwen.ino:3:17: note: suggested alternative: 'GPIO'
+ #define LED_PIN GPIO21  // 从网表中选取未占用且可用的 GPIO21（IO21）
+                 ^~~~~~
+C:\Users\Administrator\AppData\Local\Temp\pinpilot_case1_4lkdw09k\case_qwen\case_qwen.ino:6:35: note: in expansion of macro 'LED_PIN'
+ Adafruit_NeoPixel strip(NUM_LEDS, LED_PIN, NEO_GRB + NEO_KHZ800);
+                                   ^~~~~~~
+

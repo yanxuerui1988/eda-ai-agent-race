@@ -1,0 +1,68 @@
+{
+  "case": "case1",
+  "fqbn": "esp32:esp32:esp32s3",
+  "note": "真实编译，无实物板上板回读",
+  "providers": {
+    "deepseek": {
+      "ok": true,
+      "seconds": 82.43,
+      "attempts": 1,
+      "retry_reasons": [],
+      "code_level_error": false,
+      "env_oom_retry": false,
+      "flash_bytes": 270669,
+      "ram_bytes": 20008,
+      "first_error": "",
+      "log": "compile_case1_deepseek.log"
+    },
+    "qwen": {
+      "ok": false,
+      "seconds": 46.05,
+      "attempts": 1,
+      "retry_reasons": [],
+      "code_level_error": true,
+      "env_oom_retry": false,
+      "flash_bytes": null,
+      "ram_bytes": null,
+      "first_error": "C:\\Users\\Administrator\\AppData\\Local\\Temp\\pinpilot_case1_4lkdw09k\\case_qwen\\case_qwen.ino:3:17: error: 'GPIO21' was not declared in this scope",
+      "log": "compile_case1_qwen.log"
+    },
+    "zhipu": {
+      "ok": true,
+      "seconds": 52.07,
+      "attempts": 1,
+      "retry_reasons": [],
+      "code_level_error": false,
+      "env_oom_retry": false,
+      "flash_bytes": 260129,
+      "ram_bytes": 19944,
+      "first_error": "",
+      "log": "compile_case1_zhipu.log"
+    },
+    "siliconflow": {
+      "ok": true,
+      "seconds": 56.76,
+      "attempts": 1,
+      "retry_reasons": [],
+      "code_level_error": false,
+      "env_oom_retry": false,
+      "flash_bytes": 270593,
+      "ram_bytes": 19976,
+      "first_error": "",
+      "log": "compile_case1_siliconflow.log"
+    },
+    "moonshot": {
+      "ok": true,
+      "seconds": 72.39,
+      "attempts": 1,
+      "retry_reasons": [],
+      "code_level_error": false,
+      "env_oom_retry": false,
+      "flash_bytes": 270645,
+      "ram_bytes": 20008,
+      "first_error": "",
+      "log": "compile_case1_moonshot.log"
+    }
+  },
+  "summary": "4/5 编译通过"
+}
