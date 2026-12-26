@@ -1,0 +1,74 @@
+{
+  "kind": "at_real_dialogue_mcu_host",
+  "ok": true,
+  "errors": [],
+  "stages": [
+    {
+      "stage": "AT",
+      "ok": true,
+      "duration": 0.0,
+      "log": "AT\n\nOK",
+      "warnings": [],
+      "errors": []
+    },
+    {
+      "stage": "AT+GMR",
+      "ok": true,
+      "duration": 0.01,
+      "log": "AT+GMR\nAT version:1.7.5.0(Oct 20 2021 19:14:04)\nSDK version:3.0.5(b29dcd3)\ncompile time:Oct 20 2021 20:13:45\nBin version(Wroom 02):1.7.5\nOK",
+      "warnings": [
+        "AT version:1.7.5.0(Oct 20 2021 19:14:04) · SDK version:3.0.5(b29dcd3)"
+      ],
+      "errors": []
+    },
+    {
+      "stage": "AT+CWMODE=1",
+      "ok": true,
+      "duration": 0.0,
+      "log": "AT+CWMODE=1\n\nOK",
+      "warnings": [],
+      "errors": []
+    },
+    {
+      "stage": "AT+CWJAP=\"<SSID>\",\"<PASSWORD>\"",
+      "ok": true,
+      "duration": 5.9,
+      "log": "AT+CWJAP=\"<SSID>\",\"<PASSWORD>\"\nWIFI CONNECTED\nWIFI GOT IP\n\nOK",
+      "warnings": [],
+      "errors": []
+    },
+    {
+      "stage": "AT+CIFSR",
+      "ok": true,
+      "duration": 0.01,
+      "log": "AT+CIFSR\n+CIFSR:STAIP,\"192.168.1.4\"\n+CIFSR:STAMAC,\"50:02:91:7b:8f:99\"\n\nOK",
+      "warnings": [
+        "STAIP=192.168.1.4"
+      ],
+      "errors": []
+    },
+    {
+      "stage": "AT+CWJAP?",
+      "ok": true,
+      "duration": 0.01,
+      "log": "AT+CWJAP?\n+CWJAP:\"<SSID>\",\"f8:e3:5f:89:ba:49\",1,-48,0\n\nOK",
+      "warnings": [],
+      "errors": []
+    }
+  ],
+  "marker": "PINPilot_OK:AT",
+  "meta": {
+    "generated_at": "2026-12-26 12:36:24",
+    "port": "COM3",
+    "baud": 115200,
+    "role": "外部主控＝ESP32（Classic，ESP32-D0WD-V3）MCU 开发板（自身 UART2 发 AT 并判读应答）→ ESP-12F 乐鑫官方 AT 固件 1.7.5.0",
+    "host": "ESP32-D0WD-V3 (CH340, MAC fc:b4:67:77:a3:08) → ESP-12F (MAC 50:02:91:7b:8f:99)",
+    "host_firmware": "hil/at_host_esp32/at_host_esp32.ino（v1.0，arduino-cli esp32:esp32:esp32 编译）",
+    "host_uart": "UART2（GPIO matrix）TX=GPIO23（D23）→ ESP-12F RX；RX=GPIO22（D22）← ESP-12F TX；115200 8N1",
+    "host_variant": "esp32",
+    "dialogue_seconds": 7.28,
+    "ssid_sha256_16": "51db929f8d802748",
+    "password_sha256_16": "e39ad1254ddecbfe",
+    "case3_artifact_basis": "deepseek"
+  }
+}
