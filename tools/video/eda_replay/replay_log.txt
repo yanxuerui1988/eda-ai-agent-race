@@ -1,0 +1,34 @@
+[10:20:07] recorder started pid=13076
+[10:20:20]  10.9s place U1 ok=True {"ref": "U1", "id": "725bd6bd2e2c534d", "pins": [{"num": "1", "x": 535, "y": 480, "side": "left", "pinId": "725bd6bd2e2c534d-e5"}, {"num": "2", "x": 535, "y": 470, "side": "left", "pinId": "725bd6bd2e2c534d-e9"}, {"num": "3", "x": 535, "y": 460, "side": "left"
+[10:20:27]   6.6s place U2 ok=True {"ref": "U2", "id": "0fac236e9e813fe7", "pins": [{"num": "1", "x": 285, "y": 210, "side": "left", "pinId": "0fac236e9e813fe7-e2"}, {"num": "2", "x": 285, "y": 200, "side": "left", "pinId": "0fac236e9e813fe7-e6"}, {"num": "3", "x": 285, "y": 190, "side": "left"
+[10:20:36]   7.5s place USB1 ok=True {"ref": "USB1", "id": "4b5517954ea28b37", "pins": [{"num": "A1B12", "x": 85, "y": 305, "side": "left", "pinId": "4b5517954ea28b37-e4"}, {"num": "A4B9", "x": 85, "y": 295, "side": "left", "pinId": "4b5517954ea28b37-e8"}, {"num": "B8", "x": 85, "y": 285, "side":
+[10:20:43]   6.9s place C1 ok=True {"ref": "C1", "id": "c15702c9a1dd0447", "pins": [{"num": "1", "x": 180, "y": 110, "side": "left", "pinId": "c15702c9a1dd0447-e4"}, {"num": "2", "x": 220, "y": 110, "side": "right", "pinId": "c15702c9a1dd0447-e10"}]}
+[10:20:52]   8.7s place C2 ok=True {"ref": "C2", "id": "d7020d323a56f98c", "pins": [{"num": "1", "x": 455, "y": 110, "side": "left", "pinId": "d7020d323a56f98c-e5"}, {"num": "2", "x": 485, "y": 110, "side": "right", "pinId": "d7020d323a56f98c-e9"}]}
+[10:20:59]   6.9s place C3 ok=True {"ref": "C3", "id": "b5ee689e25529076", "pins": [{"num": "1", "x": 310, "y": 110, "side": "left", "pinId": "b5ee689e25529076-e1"}, {"num": "2", "x": 350, "y": 110, "side": "right", "pinId": "b5ee689e25529076-e7"}]}
+[10:21:06]   6.3s place C4 ok=True {"ref": "C4", "id": "b0eb288591a58416", "pins": [{"num": "1", "x": 325, "y": 260, "side": "left", "pinId": "b0eb288591a58416-e5"}, {"num": "2", "x": 355, "y": 260, "side": "right", "pinId": "b0eb288591a58416-e9"}]}
+[10:21:17]  10.5s place R1 ok=True {"ref": "R1", "id": "a370e0cc6e1d0bd8", "pins": [{"num": "2", "x": 220, "y": 360, "side": "right", "pinId": "a370e0cc6e1d0bd8-e3"}, {"num": "1", "x": 180, "y": 360, "side": "left", "pinId": "a370e0cc6e1d0bd8-e7"}]}
+[10:21:24]   6.6s place R2 ok=True {"ref": "R2", "id": "34a3890865cc02b0", "pins": [{"num": "2", "x": 220, "y": 400, "side": "right", "pinId": "34a3890865cc02b0-e3"}, {"num": "1", "x": 180, "y": 400, "side": "left", "pinId": "34a3890865cc02b0-e7"}]}
+[10:21:32]   7.4s place R3 ok=True {"ref": "R3", "id": "3ea0f9c7af31ff02", "pins": [{"num": "2", "x": 470, "y": 260, "side": "right", "pinId": "3ea0f9c7af31ff02-e3"}, {"num": "1", "x": 430, "y": 260, "side": "left", "pinId": "3ea0f9c7af31ff02-e7"}]}
+[10:21:41]   8.3s place R4 ok=True {"ref": "R4", "id": "2afe7899954e279f", "pins": [{"num": "2", "x": 220, "y": 460, "side": "right", "pinId": "2afe7899954e279f-e3"}, {"num": "1", "x": 180, "y": 460, "side": "left", "pinId": "2afe7899954e279f-e7"}]}
+[10:21:49]   7.6s place LED1 ok=True {"ref": "LED1", "id": "bbdd06cf561af264", "pins": [{"num": "2", "x": 300, "y": 460, "side": "left", "pinId": "bbdd06cf561af264-e5"}, {"num": "1", "x": 340, "y": 460, "side": "right", "pinId": "bbdd06cf561af264-e11"}]}
+[10:21:55]   6.4s place SW1 ok=True {"ref": "SW1", "id": "065eb687c2d2238f", "pins": [{"num": "2", "x": 370, "y": 380, "side": "right", "pinId": "065eb687c2d2238f-e3"}, {"num": "1", "x": 310, "y": 380, "side": "left", "pinId": "065eb687c2d2238f-e7"}]}
+[10:22:03]   6.9s place SW2 ok=True {"ref": "SW2", "id": "d179f90d6ebb846b", "pins": [{"num": "2", "x": 370, "y": 320, "side": "right", "pinId": "d179f90d6ebb846b-e3"}, {"num": "1", "x": 310, "y": 320, "side": "left", "pinId": "d179f90d6ebb846b-e7"}]}
+[10:22:10]   6.7s place J1 ok=True {"ref": "J1", "id": "b0c09502cd558394", "pins": [{"num": "1", "x": 810, "y": 485, "side": "left", "pinId": "b0c09502cd558394-e5"}, {"num": "2", "x": 810, "y": 475, "side": "left", "pinId": "b0c09502cd558394-e9"}, {"num": "3", "x": 810, "y": 465, "side": "left"
+[10:22:10] placed 15 parts
+[10:22:16]   5.4s zoom sch ok=True "zoomed"
+[10:22:17] wires=54 nc=11
+[10:22:37]  19.9s wires ok=True {"wires": 54}
+[10:22:45]   8.2s nc ok=True {"nc": 11}
+[10:22:52]   6.1s fix C3 ok=True "c3 fixed"
+[10:22:59]   6.8s sch DRC ok=True {"ui": "ui", "vCount": 0, "v": [], "pass": true}
+[10:23:05]   5.2s netlist ok=True {"netSize": 16642, "head": "PROTEL NETLIST 2.0\r\n[\r\nDESIGNATOR\r\nU1\r\nFOOTPRINT\r\nBULETM-SMD_18P-L20.0-W18.0-P1.50_ESP32-C3-WROOM\r\nPARTTYPE\r\nESP32-C3-WR"}
+[10:23:20]  13.8s open PCB ok=True {"pcbUuid": "dfd17cbaba98ee95", "tabId": "dfd17cbaba98ee95@e3cf9af3a6cc8dad35c8bc316b3359290a0887a6bf737c225e0e4f6b2579b125"}
+[10:23:31]   9.6s import changes ok=True {"imp": "ok", "count": 15, "comps": [["C1", 467, -1601], ["C2", 1090, -1601], ["C3", 717, -1601], ["C4", 817, -955], ["J1", 2183, -317], ["LED1", 617, -424], ["R1", 467, -726], ["R2", 467, -502], ["R3", 953, -955], ["R4", 467, -424], ["SW1", 817, -614], ["SW2"
+[10:23:40]   6.9s outline ok=True {"outline": "449fadadbf21d272"}
+[10:23:54]  12.7s layout ok=True {"moved": 15}
+[10:25:17]  81.4s autoroute ok=True {"job": {"jobId": "autoroute-1", "state": "completed", "progress": 100}, "drcCount": 0, "drc": []}
+[10:25:23]   5.6s zoom board ok=True "z"
+[10:25:33]   7.9s pour ok=True {"pour": "79218f3e2ee1edee", "reb": "ok"}
+[10:25:40]   5.6s zoom board2 ok=True "z"
+[10:25:48]   6.3s final DRC ok=True {"ui": "ui", "drcCount": 0, "drc": []}
+[10:25:51] DONE frames=1332
