@@ -120,7 +120,7 @@ def build_report_stages(parsed: list[dict], ssid: str, password: str) -> list[di
     return out
 
 
-def _dialogue(port: str, baud: int, ssid: str, password: str, timeout: float) -> tuple[list[str], float]:
+def _dialogue(port: str, baud: int, ssid: str, password: str, timeout: float, no_pong: str = "") -> tuple[list[str], float]:
     """打开 S3 的 USB 串口 → PING/PONG → 发 RUN 命令 → 收完全部回显行。"""
     import serial  # pyserial
 
@@ -148,8 +148,7 @@ def _dialogue(port: str, baud: int, ssid: str, password: str, timeout: float) ->
             if "PONG" in chunk:
                 break
         if "PONG" not in chunk:
-            raise RuntimeError("S3 主控固件无应答（未收到 PONG）：确认 COM 口是 ESP32-S3、"
-                               "已烧 hil/at_host_esp32s3，且串口没被别的程序占用")
+            raise RuntimeError(no_pong or "主控固件无应答（未收到 PONG）：确认 COM 口与主控固件已烧录，且串口没被别的程序占用")
         ser.reset_input_buffer()
         ser.write(("RUN\t%s\t%s\n" % (ssid, password)).encode("utf-8"))
         ser.flush()
@@ -168,23 +167,61 @@ def _dialogue(port: str, baud: int, ssid: str, password: str, timeout: float) ->
 
 
 def main() -> int:
-    ap = argparse.ArgumentParser(description="Case3 真实 AT 配网 · 外部主控＝ESP32-S3 MCU 开发板")
-    ap.add_argument("--port", required=True, help="ESP32-S3 板的 USB 串口，如 COM9")
+    ap = argparse.ArgumentParser(description="Case3 真实 AT 配网 · 外部主控＝ESP32-S3 / ESP32(Classic) MCU 开发板")
+    ap.add_argument("--port", required=True, help="主控板的 USB 串口，如 COM9 / COM3")
     ap.add_argument("--baud", type=int, default=115200)
     ap.add_argument("--ssid", required=True, help="2.4G 热点名（不落盘，报告只存 sha256[:16]）")
     ap.add_argument("--password", required=True, help="热点密码（不落盘）")
-    ap.add_argument("--host-note", default="ESP32-S3", help="主控板备注（型号/MAC），写进报告")
-    ap.add_argument("--timeout", type=float, default=60.0, help="等 S3 回完整结果的最长秒数")
-    ap.add_argument("--out", default=str(DEFAULT_OUT))
+    ap.add_argument("--host-note", default=None, help="主控板备注（型号/MAC），写进报告")
+    ap.add_argument("--timeout", type=float, default=60.0, help="等主控回完整结果的最长秒数")
+    ap.add_argument("--out", default=None, help="报告输出 JSON（默认按变体：s3=report_case3_at_real_mcu.json，esp32=report_case3_at_real_mcu_esp32.json）")
     ap.add_argument("--eval", default="deepseek", help="对应 Case3 判据来自哪家产物（记录用）")
+    ap.add_argument("--variant", choices=["s3", "esp32"], default="s3",
+                    help="外部主控板型：s3=ESP32-S3（UART1 GPIO17/18）；esp32=经典 ESP32（UART2 GPIO23/22）")
     args = ap.parse_args()
+    V = {
+        "s3": {
+            "role": "外部主控＝ESP32-S3 MCU 开发板（自身 UART1 发 AT 并判读应答）→ ESP-01 乐鑫官方 AT 固件 1.7.5.0",
+            "host_default": "ESP32-S3",
+            "host_firmware": "hil/at_host_esp32s3/at_host_esp32s3.ino（v1.0，arduino-cli esp32:esp32:esp32s3 编译）",
+            "host_uart": "UART1 TX=GPIO17 → ESP-01 RX；RX=GPIO18 ← ESP-01 TX；115200 8N1",
+            "chip": "ESP32-S3（外部主控）→ ESP-01（跑乐鑫官方 AT 1.7.5.0）",
+            "tx": "GPIO17", "rx": "GPIO18", "txname": "S3 UART1 TX", "rxname": "S3 UART1 RX",
+            "power": "ESP-01 VCC / GND（与 S3 共地）",
+            "netlist": "—（不经网表；真实 AT 对话，外部主控＝ESP32-S3 开发板）",
+            "code": "{host} · 主控固件 at_host_esp32s3 v1.0 · ESP-01 官方 AT 1.7.5.0",
+            "port": "{port} @ {baud}（S3 板载 USB 串口）",
+            "arduino_cli": "esp32:esp32:esp32s3（主控固件 hil/at_host_esp32s3）",
+            "source": "Case3 真实 AT 配网 · 外部主控＝ESP32-S3 MCU（{host}）",
+            "no_pong": "ESP32-S3 主控固件无应答（未收到 PONG）：确认 COM 口是 ESP32-S3、已烧 hil/at_host_esp32s3，且串口没被别的程序占用",
+            "out": DEFAULT_OUT,
+        },
+        "esp32": {
+            "role": "外部主控＝ESP32（Classic，ESP32-D0WD-V3）MCU 开发板（自身 UART2 发 AT 并判读应答）→ ESP-12F 乐鑫官方 AT 固件 1.7.5.0",
+            "host_default": "ESP32-D0WD-V3（Classic）",
+            "host_firmware": "hil/at_host_esp32/at_host_esp32.ino（v1.0，arduino-cli esp32:esp32:esp32 编译）",
+            "host_uart": "UART2（GPIO matrix）TX=GPIO23（D23）→ ESP-12F RX；RX=GPIO22（D22）← ESP-12F TX；115200 8N1",
+            "chip": "ESP32（Classic，外部主控）→ ESP-12F（跑乐鑫官方 AT 1.7.5.0）",
+            "tx": "GPIO23", "rx": "GPIO22", "txname": "ESP32 UART2 TX(D23)", "rxname": "ESP32 UART2 RX(D22)",
+            "power": "ESP-12F VCC / EN / RST → 3V3，GPIO15 → GND，GPIO0 → 3V3（与 ESP32 共地）",
+            "netlist": "—（不经网表；真实 AT 对话，外部主控＝ESP32（Classic）开发板）",
+            "code": "{host} · 主控固件 at_host_esp32 v1.0 · ESP-12F 官方 AT 1.7.5.0",
+            "port": "{port} @ {baud}（ESP32 板载 CH340 USB 串口）",
+            "arduino_cli": "esp32:esp32:esp32（主控固件 hil/at_host_esp32）",
+            "source": "Case3 真实 AT 配网 · 外部主控＝ESP32（Classic）MCU（{host}）",
+            "no_pong": "ESP32 主控固件无应答（未收到 PONG）：确认 COM 口是 ESP32（Classic）、已烧 hil/at_host_esp32，且串口没被别的程序占用",
+            "out": ROOT / "docs" / "report_case3_at_real_mcu_esp32.json",
+        },
+    }[args.variant]
+    host_note = args.host_note or V["host_default"]
+    out = Path(args.out) if args.out else V["out"]
 
     errors: list[str] = []
     stages: list[dict] = []
     marker = ""
     host_alive = False
     try:
-        lines, elapsed = _dialogue(args.port, args.baud, args.ssid, args.password, args.timeout)
+        lines, elapsed = _dialogue(args.port, args.baud, args.ssid, args.password, args.timeout, V["no_pong"])
         host_alive = True
     except Exception as exc:  # noqa: BLE001
         lines, elapsed = [], 0.0
@@ -201,9 +238,9 @@ def main() -> int:
             marker = "PINPilot_OK:AT"
         else:
             if not parsed:
-                errors.append(f"{elapsed}s 内未收到任何 ###STAGE 段（S3 主控没有跑完对话）")
+                errors.append(f"{elapsed}s 内未收到任何 ###STAGE 段（主控没有跑完对话）")
             elif "###RESULT" not in "\n".join(lines):
-                errors.append(f"{elapsed}s 内 S3 主控未给出 ###RESULT（对话超时）")
+                errors.append(f"{elapsed}s 内主控未给出 ###RESULT（对话超时）")
             for s in stages:
                 if not s["ok"]:
                     errors.append(f"{s['stage']} 未通过：{'；'.join(s['errors'])}")
@@ -224,10 +261,11 @@ def main() -> int:
             "generated_at": time.strftime("%Y-%m-%d %H:%M:%S"),
             "port": args.port,
             "baud": args.baud,
-            "role": "外部主控＝ESP32-S3 MCU 开发板（自身 UART1 发 AT 并判读应答）→ ESP-01 乐鑫官方 AT 固件 1.7.5.0",
-            "host": args.host_note,
-            "host_firmware": "hil/at_host_esp32s3/at_host_esp32s3.ino（v1.0，arduino-cli esp32:esp32:esp32s3 编译）",
-            "host_uart": "UART1 TX=GPIO17 → ESP-01 RX；RX=GPIO18 ← ESP-01 TX；115200 8N1",
+            "role": V["role"],
+            "host": host_note,
+            "host_firmware": V["host_firmware"],
+            "host_uart": V["host_uart"],
+            "host_variant": args.variant,
             "dialogue_seconds": elapsed,
             "ssid_sha256_16": _sha16(args.ssid),
             "password_sha256_16": _sha16(args.password),
@@ -235,23 +273,23 @@ def main() -> int:
         },
     }
 
-    out = Path(args.out)
     out.write_text(json.dumps(result, ensure_ascii=False, indent=2), encoding="utf-8", newline="\n")
     parsed_pins = {
-        "chip": "ESP32-S3（外部主控）→ ESP-01（跑乐鑫官方 AT 1.7.5.0）",
+        "chip": V["chip"],
         "pinmux": [
-            {"chip_pin": "GPIO17", "net": "S3 UART1 TX → ESP-01 RX", "function": "uart"},
-            {"chip_pin": "GPIO18", "net": "S3 UART1 RX ← ESP-01 TX", "function": "uart"},
-            {"chip_pin": "3V3/GND", "net": "ESP-01 VCC / GND（与 S3 共地）", "function": "power"},
+            {"chip_pin": V["tx"], "net": f"{V['txname']} → ESP-01 RX", "function": "uart"},
+            {"chip_pin": V["rx"], "net": f"{V['rxname']} ← ESP-01 TX", "function": "uart"},
+            {"chip_pin": "3V3/GND", "net": V["power"], "function": "power"},
         ],
     }
+    fmt = {"host": host_note, "port": args.port, "baud": args.baud}
     meta = {
         "generated_at": result["meta"]["generated_at"],
-        "netlist": "—（不经网表；真实 AT 对话，外部主控＝ESP32-S3 开发板）",
-        "code": f"{args.host_note} · 主控固件 at_host_esp32s3 v1.0 · ESP-01 官方 AT 1.7.5.0",
-        "port": f"{args.port} @ {args.baud}（S3 板载 USB 串口）",
-        "arduino_cli": "esp32:esp32:esp32s3（主控固件 hil/at_host_esp32s3）",
-        "source": f"Case3 真实 AT 配网 · 外部主控＝ESP32-S3 MCU（{args.host_note}）",
+        "netlist": V["netlist"],
+        "code": V["code"].format(**fmt),
+        "port": V["port"].format(**fmt),
+        "arduino_cli": V["arduino_cli"],
+        "source": V["source"].format(**fmt),
     }
     html_out = out.with_suffix(".html")
     html_out.write_text(build_html(result, parsed_pins, meta), encoding="utf-8", newline="\n")
