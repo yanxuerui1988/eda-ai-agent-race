@@ -33,6 +33,8 @@
 | Case3 模型产物**仅 1 家到上板握手** | 该产物自己发 AT 等 OK、AT 交互语义不成立，不算配网成功；真 AT 配网跑的是官方固件，**不冒充模型产物**；其余 4 家未上板 |
 | 覆盖不均衡 + 历史 9 个 commit 残留失效 Key 字符串 | 旧的明文 Key 已于 2026-12-25 在 DeepSeek 后台删除并轮换（实测 401），历史里只剩失效字符串；`filter-repo` 清历史属可选加强项、未做 |
 
+**对冲（与上表同段读）**：真 AT 配网 **2 项 PASS**——PC USB-UART 版（台账 #21，`docs/report_case3_at_real.json`）＋ ESP32-Classic MCU 开发板版（台账 #26，`docs/report_case3_at_real_mcu_esp32.json`；`AT+CWJAP` 5.90s / `STAIP 192.168.1.4`）；均跑乐鑫官方 AT 固件，不冒充模型产物。
+
 > 口径唯一来源：`docs/统一数字口径表.md`；官方 10 项材料对照：`docs/提交材料清单.md`；立项与表单字段彩排（**只存草稿、绝不提交**）：`docs/表单字段彩排清单.md`。
 
 ---
