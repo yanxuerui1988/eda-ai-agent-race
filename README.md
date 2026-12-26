@@ -1,8 +1,37 @@
 # PinPilot — 嵌入式开发 AI 助手（ESP32 专项）
 
-> 从嘉立创 EDA 工程网表出发，让 AI 自动生成 ESP32 系列主控的引脚复用表与 BSP 驱动代码，并用真实开发板完成硬件在环验证。
+> 从嘉立创 EDA 工程网表出发，解析出引脚复用表，让大模型生成 ESP32 固件，再经 static → compile → upload → serial 四阶段验证；失败时把结构化错误回灌模型自动改版，全过程落盘可回放。
 
 **参赛话题：#嘉立创EDA AI生态热身赛**
+
+---
+
+## 首屏速览（30 秒）
+
+**一句话**：PinPilot 把嘉立创 EDA 网表变成引脚复用表，让大模型生成 ESP32 固件，再经 static → compile → upload → serial 四阶段验证；失败把结构化错误回灌改版，全过程落盘可回放。
+
+**记忆点**：**网表给假设，编译给门槛，板子给判据；串口回读才算完。** 不承诺模型照网表写；承诺偏离可发现、失败可回灌、整链 PASS 必须含串口回读。
+
+**三条最强证据**（同档，均可当场核验）：
+
+1. **8 脚全外设板端闭环**：真实小智 AI 板（ESP32-S3，rev v0.2 / 16 MB flash / 8 MB Octal PSRAM），8 个引脚 / 3 个外设（SSD1306 / INMP441 / MAX98357A），9 阶段 **529.8 s PASS**；编译 292 541 B（22% flash）、RAM 18 724 B（5%）、烧录 292 912 B（hash verified），串口回读 `I2C 0x3C` + 麦克风 RMS 8.965~21.284 + 1 kHz/2 kHz 音调 + `PINPILOT_8PIN_OK` → `docs/pinmap_xiaozhi_8pin.html`、`hil/xiaozhi_8pin_test/`。
+2. **Case2 模型产物上板**：同一块 ESP-12F 原模组（ESP8266EX / 4MB / MAC `50:02:91:7b:8f:99`）上 **DeepSeek / qwen / moonshot 3 家全链 PASS**（回读 `PINPilot_OK:WIFI`，真连上 Wi-Fi 才打印）→ `docs/report_case2_hil_esp12f.json`、`docs/report_case2_hil_esp12f_{qwen,moonshot,siliconflow}.json`；同一张 `.eprj3` 网表的 DeepSeek 固件在 ESP-01 模组上也 PASS。
+3. **Case3 真 AT 配网**：ESP-01 刷乐鑫官方 AT 1.7.5.0 + 外部主控（本机 USB-UART）→ `AT+CWMODE=1` → `AT+CWJAP` 6.07s（`WIFI GOT IP` + `OK`）→ `STAIP 192.168.1.252` → `PINPilot_OK:AT` → `docs/report_case3_at_real.json` / `.html`；**跑的是官方 AT 固件，不冒充模型产物**，ESP32-S3 当主控的固件与驱动已入库、**板端未复测**。
+
+**边界（必须与上面同段读）**：上述 PASS 覆盖的是**上电、通信与信号链通路的可观测回读**，不等于 OLED 显示内容正确、麦克风信噪比达标、功放失真度合格。
+
+**不利数字：照实写，并给出归因**（全部数字与条件以 `docs/统一数字口径表.md` 为唯一口径）：
+
+| 不利数字 | 归因（为什么公开、怎么读） |
+|---|---|
+| 现行静态规则复评 **11/15**；旧规则 15/15 仅作历史对照 | 2026-12-25 收紧规则后的真实复评，4 处失败逐条有据（qwen case1、zhipu case2、qwen case3、zhipu case3）；旧数字不再作任何标题数字 |
+| 网表目标脚采用 **3/10**（case2 3/5、case1 **0/5**，case3 走 UART 无目标脚） | 网表注入是**生成基线**不是采用保证；没有网表基线连"偏离"都无法定义。偏离由静态规则、真实编译、板端回读三层裁决；case1 未做真实编译，不声称编译必失败 |
+| 真实编译 case2 **4/5**、case3 **4/5** | 编译失败的两组都已被静态规则提前判失败；**反向不成立**（zhipu case3 静态失败、编译通过），不称两组集合重合，只说"静态更严格、更早" |
+| Case2 上板 **1 串口 FAIL / 1 未上板** | siliconflow 产物缺 `Serial.begin()`，静态规则 C09 在烧板前已 warn 预警、板端应验；只记「串口无输出」，不推断 Wi-Fi 连没连上；zhipu 静态 + 编译 FAIL 未上板 |
+| Case3 模型产物**仅 1 家到上板握手** | 该产物自己发 AT 等 OK、AT 交互语义不成立，不算配网成功；真 AT 配网跑的是官方固件，**不冒充模型产物**；其余 4 家未上板 |
+| 覆盖不均衡 + 历史 9 个 commit 残留失效 Key 字符串 | 旧的明文 Key 已于 2026-12-25 在 DeepSeek 后台删除并轮换（实测 401），历史里只剩失效字符串；`filter-repo` 清历史属可选加强项、未做 |
+
+> 口径唯一来源：`docs/统一数字口径表.md`；官方 10 项材料对照：`docs/提交材料清单.md`；立项与表单字段彩排（**只存草稿、绝不提交**）：`docs/表单字段彩排清单.md`。
 
 ---
 
@@ -18,7 +47,9 @@
 
 只想看一次真机：`runs/20261225-092229-esp32s3-web`（9 阶段 PASS 529.8 s，含 prompt 原文与生成代码；该目录不入库，公开证据见 `docs/pinmap_xiaozhi_8pin.html` + `hil/xiaozhi_8pin_test/`）。
 
-### 成绩单（主口径，2026-12-25 实测，含对我们不利的数字）
+### 成绩单（主口径，截至 2026-12-26 凌晨实测，含对我们不利的数字）
+
+> 三个数字维度不同，不互相替代、不再混用；唯一口径表见 `docs/统一数字口径表.md`。
 
 | 指标 | 结果 | 怎么核 |
 |---|---|---|
@@ -26,11 +57,14 @@
 | 同上（当时未收紧的口径） | 15/15，**仅作历史对照** | `docs/provider_bench.json` |
 | 网表目标脚被模型采用 | **3/10 组**（case2 3/5、case1 **0/5**、case3 无目标脚） | 同上，字段 `goal_covered / goal_pins` |
 | 真实编译（无实物板也能编） | case2 **4/5**、case3 **4/5**，固件 **236 436–241 176 B** | `docs/compile_case2.json`、`docs/compile_case3.json` |
-| 上板 + 串口回读 | **2 项 PASS + 1 项仅握手 + 1 项真 AT 配网 + Case2 原模组补板 + Case2 多厂商复核（2 PASS / 1 串口 FAIL / 1 未上板）**：① 小智 8 脚（I2C `0x3C`、麦 RMS、喇叭音调、`PINPILOT_8PIN_OK`）；② **Case2 DeepSeek 固件在 ESP-01 模组**（ESP8266EX/1MB）编译 80.64s + 烧录 33.58s + 回读 `IP: 192.168.1.252` + `PINPilot_OK:WIFI`（Wi-Fi 真连上才打印），**同夜又在 ESP-12F 原模组**（ESP8266EX/4MB，MAC `50:02:91:7b:8f:99`）静态 PASS → 编译 42.61s → 烧录 31.59s → 回读 `IP: 192.168.1.4` + `PINPilot_OK:WIFI`（`docs/report_case2_hil_esp12f.json`）；③ Case3 DeepSeek 固件同板编译 13.59s + 烧录 26.93s + 回读 `PINPilot_OK:AT`，但该产物自己发 AT 等 OK、语义不成立，不算配网成功；④ **真 AT 配网**：同一块 ESP-01 刷乐鑫官方 AT 1.7.5.0（SDK 3.0.5），外部主控（本机 USB-UART，`tools/at_case3_real.py`）发 `AT+CWMODE=1` → `AT+CWJAP` → `WIFI CONNECTED` + `WIFI GOT IP` + `OK`（6.07s）→ `STAIP 192.168.1.252` → `PINPilot_OK:AT`。⑤ **Case2 多厂商产物在同一块 ESP-12F 原模组上板（2026-12-26 凌晨，MAC `50:02:91:7b:8f:99`，COM4）**：qwen static PASS（0 error / 4 warn）→ 编译 58.90s → 烧录 26.21s → 回读 `IP address: 192.168.1.4` + `PINPilot_OK:WIFI`；moonshot static PASS → 编译 41.47s → 烧录 26.21s → 回读 `IP: 192.168.1.4` + `PINPilot_OK:WIFI`；siliconflow static PASS（5 warn，含 **C09「打印 PINPilot_OK 前未调用 Serial.begin」预警**）→ 编译 61.93s → 烧录 27.68s → 串口 **FAIL**（产物确实没调 `Serial.begin()`，UART0 未初始化，115200 监听 300 s 0 字节；74880 抓到 ROM 日志 `boot mode:(3,6)`＝正常 Flash 启动，固件已烧起）；zhipu static **FAIL**（2 条）+ 编译 FAIL，未上板。注意 Case3 上板载体是 ESP-01，模型产物只上了 DeepSeek 一份；外部主控不是 MCU 板（ESP32-S3 主控固件 `hil/at_host_esp32s3/` 与 PC 驱动 `tools/at_case3_real_mcu.py` 已入库，板端待复测） | `docs/pinmap_xiaozhi_8pin.html`、`hil/xiaozhi_8pin_test/`、`docs/report_case2_hil_esp01.json`、`docs/report_case2_hil_esp12f.json`、`docs/report_case2_hil_esp12f_{qwen,moonshot,siliconflow}.json`、`docs/report_case2_hil_esp12f_siliconflow_serial.txt`、`docs/report_case3_hil_esp01.json`、`docs/report_case3_at_real.json` |
+| 上板 · 模型产物（Case2，ESP-12F 原模组，MAC `50:02:91:7b:8f:99`，COM4） | **3 PASS / 1 串口 FAIL / 1 未上板**：**DeepSeek** 编译 42.61s / 烧录 31.59s / 回读 27.5s 内 `IP: 192.168.1.4` + `PINPilot_OK:WIFI`；**qwen** 58.90s / 26.21s / 159.29s 回读 `IP address: 192.168.1.4` + `PINPilot_OK:WIFI`；**moonshot** 41.47s / 26.21s / 55.26s 回读 `IP: 192.168.1.4` + `PINPilot_OK:WIFI`（Wi-Fi 真连上才打印）；**siliconflow** 编译 61.93s → 烧录 27.68s 成功，但产物没调 `Serial.begin()`，串口 300 s 0 字节记 **FAIL**（静态规则 C09 在烧板前已 warn 预警，属规则命中；74880 抓到 ROM 日志 `boot mode:(3,6)`＝正常 Flash 启动）；**zhipu** static FAIL（2 条）+ 编译 FAIL，未上板。同一张 `.eprj3` 网表的 DeepSeek 固件在 **ESP-01 模组**上也 PASS（编译 80.64s / 烧录 33.58s / 回读 4.64s，`IP: 192.168.1.252`） | `docs/report_case2_hil_esp12f.json`、`docs/report_case2_hil_esp12f_{qwen,moonshot,siliconflow}.json` / `.html`、`docs/report_case2_hil_esp12f_siliconflow_serial.txt`、`docs/report_case2_hil_esp01.json` |
+| 上板 · 模型产物（Case3，ESP-01 模组） | **1 项仅握手**：DeepSeek 固件编译 13.59s + 烧录 26.93s + 回读 `PINPilot_OK:AT`，但该产物自己发 AT 等 OK、AT 交互语义不成立，**不算配网成功**；其余 4 家未上板 | `docs/report_case3_hil_esp01.json` / `.html` |
+| 上板 · 真 AT 配网（ESP-01 刷乐鑫官方 AT 1.7.5.0 + 外部主控） | **1 项 PASS**：外部主控＝本机 USB-UART（`tools/at_case3_real.py`）：`AT+CWMODE=1` → `AT+CWJAP` 6.07s（`WIFI CONNECTED` + `WIFI GOT IP` + `OK`）→ `STAIP 192.168.1.252` → `PINPilot_OK:AT`；**跑的是官方 AT 固件，不冒充模型产物**；ESP32-S3 当主控的固件与驱动已入库、**板端未复测** | `docs/report_case3_at_real.json` / `.html`、`tools/at_case3_real.py`、`hil/at_host_esp32s3/`、`tools/at_case3_real_mcu.py` |
+| 上板 · 8 脚全外设（ESP32-S3）+ 真实开源工程 | **PASS**：小智 8 脚 I2C `0x3C` + 麦 RMS + 喇叭音调 + `PINPILOT_8PIN_OK`（9 阶段 529.8 s）；真实开源工程四项 PASS（static 0.00 / compile 74.99 / upload 8.49 / serial 0.59 s） | `docs/pinmap_xiaozhi_8pin.html`、`hil/xiaozhi_8pin_test/`、`docs/report_yuzuki_esp32s3.html` |
 | 离线回归 | **94 项全过**（`PINPILOT_MOCK=1 pytest tests -q`） | 本地一条命令 |
 | 修复守门是否真拦 | **3/3 符合预期**（删无关宏→拦、换引脚实参→拦、只改报错符号→放行） | `docs/guard_evidence.txt`（`python tools/guard_demo.py`） |
 
-> 一句话：**静态更严格、更早；编译是第二层；板子是最终判据。** 我们不把三层的数字混着报。
+> 一句话：**网表给假设，编译给门槛，板子给判据；串口回读才算完。** 不承诺模型照网表写；承诺偏离可发现、失败可回灌、整链 PASS 只能由串口回读产生。我们不把三层的数字混着报。
 
 ### 硬件工程师 5 分钟：三件事
 
@@ -49,7 +83,7 @@ python -m pinpilot.cli run --project ./你的工程.eprj2 --chip esp32s3 --model
 
 ## 一句话简介
 
-给 PinPilot 一个嘉立创 EDA 的工程（旧版 `.eprj2` 单文件工程与 `.eprj3` 文件夹工程都已用真实工程跑通 CLI 导出 → 解析；`.eprj3` 真实样例见 `samples/eprj3_case2_esp8266/`），它会读出真实网表 → 识别主控与外设连接 → 生成引脚复用表和 BSP/驱动代码 → 编译烧录到你手上的 ESP32 开发板 → 串口回读验证功能是否真的可用。**把网表引脚作为约束与出处交给模型，再用实物回读裁决最终脚位** —— 实测模型并不必然照网表写（case1 五家全未用网表脚，见下方等价性数据），所以最终判据是板子。
+给 PinPilot 一个嘉立创 EDA 的工程（旧版 `.eprj2` 单文件工程与 `.eprj3` 文件夹工程都已用真实工程跑通 CLI 导出 → 解析；`.eprj3` 真实样例见 `samples/eprj3_case2_esp8266/`），它会读出真实网表 → 识别主控与外设连接 → 生成引脚复用表和 BSP/驱动代码 → 编译烧录到你手上的 ESP32 开发板 → 串口回读验证功能是否真的可用。**把网表引脚表作为生成基线与约束交给模型，再用实物回读裁决最终脚位** —— 实测模型并不必然照网表写（case1 五家全未用网表脚，见下方离线对照数据），所以最终判据是板子；**不声称每个 `#define` 都有网表出处**。
 
 ## 它解决什么问题
 
@@ -63,7 +97,7 @@ PinPilot 把**工程网表作为 AI 上下文**，把**实物板作为验证终�
 
 - ✅ 实质接入嘉立创 EDA CLI / 工程文件，导出并解析原生 Protel2 网表（非预设假结果；已用真实工程跑通导出）
 - ✅ 从网表识别主控芯片与外设连接，自动生成 `pinmux.csv` 引脚复用表
-- ✅ 接入大模型（**DeepSeek / 通义千问 / 智谱 / 硅基流动 / Kimi 5 家 × 3 案例**）生成 BSP 初始化与外设驱动代码；横评见 `docs/provider_matrix.html`，**换模型后的功能等价性对照见 `docs/provider_equiv.json`**（同一 fixture / 同一 prompt；2026-12-25 收紧校验规则后离线复评 11/15，两处失败已定位）；MiniMax / Claude 已注册待 Key
+- ✅ 接入大模型（**DeepSeek / 通义千问 / 智谱 / 硅基流动 / Kimi 5 家 × 3 案例**）生成 BSP 初始化与外设驱动代码；横评见 `docs/provider_matrix.html`，**换模型后的离线对照（网表脚采用率 / 静态规则复评）见 `docs/provider_equiv.json`**（同一 fixture / 同一 prompt；2026-12-25 收紧校验规则后离线复评 11/15，四处失败全部有据可查）。**这是离线对照，不是编译或上板结果；功能级等价对照尚未做，材料里不声称**；MiniMax / Claude 已注册待 Key
 - ✅ 「外设型号 + 引脚名」双判据推断功能：网络名不规范（如 N1 / Net-(U1-SDA)）时仍能识别 SSD1306 / INMP441 / MAX98357A / WS2812 的 I2C / I2S / RGB 引脚与方向
 - ✅ 编译 + 烧录 + 串口回读，硬件在环验证（HIL）
 - ✅ 失败时把错误回灌模型自动改版重验（Workflow 闭环）
@@ -232,7 +266,7 @@ python tools/bench_providers.py deepseek qwen zhipu siliconflow moonshot
 
 > **换模型后的网表脚采用率（`docs/provider_equiv.json`，`python tools/provider_equiv_diff.py` 可重算）**：同一 fixture、同一 prompt 下，把 15 份产物做离线对照——**有目标脚的 10 组里只有 3 组采用**（case2 3/5、case1 **0/5**；case3 走硬件 Serial、无目标脚可比。此处曾写作「8/15」，是把 case3 的 5 组空目标按全覆盖计入，已改正，脚本字段 `goal_covered/goal_pins` 逐组可查）；case1（WS2812，网表 GPIO15）**5 家没有一家使用 15**；按 2026-12-25 收紧后的校验规则（符号化引脚判失败、`const int X_PIN = n` 纳入网表比对、标记必须写在字符串字面量里、裸 `GPIO2` 当脚号判失败）复评为 **11/15**。这组数据对我们不利，但保留在仓库里：它说明**网表是假设，板子是判据**。
 >
-> **真实编译（`docs/compile_case2.json` / `docs/compile_case3.json`，`python tools/compile_artifacts.py case2` 可重跑）**：把 5 家产物放进 `esp8266:esp8266:generic` 板包真实编译——case2 **4/5 通过**（智谱失败：`GPIO2` 未声明 + 标记少引号），case3 **4/5 通过**（通义失败：`GPIO2` 未声明）。**与静态复评判失败的正是同样两组**：静态规则抓到的错，编译会照样抓；只是静态更快、更早。无实物板就是无上板回读，结论只写到"编译通过"。
+> **真实编译（`docs/compile_case2.json` / `docs/compile_case3.json`，`python tools/compile_artifacts.py case2` 可重跑）**：把 5 家产物放进 `esp8266:esp8266:generic` 板包真实编译——case2 **4/5 通过**（智谱失败：`GPIO2` 未声明 + 标记少引号），case3 **4/5 通过**（通义失败：`GPIO2` 未声明），合并体积 **236 436–241 176 B**。**与静态复评的关系**：编译失败的两组（zhipu case2、qwen case3）都已被静态规则提前判失败；**反向不成立**——zhipu case3 静态判失败但真实编译通过，case1 未做真实编译。准确说法是"静态规则更严格、更早，能提前拦下会被编译器抓住的真错"，**不声称两组集合完全重合**。无实物板就是无上板回读，结论只写到"编译通过"。
 
 > 接入新厂商无需改生成/校验逻辑：`pinpilot/llm.py` 的 `OpenAICompatibleProvider` 声明 `name` / `base_url` / `model`（及可选 `base_env` / `model_env`）五个类属性即可，Key 默认读 `<NAME>_API_KEY`。
 > 模型名与端点可经环境变量覆盖：`DEEPSEEK_MODEL` / `DASHSCOPE_MODEL` / `DASHSCOPE_BASE_URL` / `ZHIPU_MODEL` / `SILICONFLOW_MODEL` / `MOONSHOT_MODEL`。
@@ -361,7 +395,7 @@ esp32-pinpilot/
 | 静态规则库（34 条：error 19 / warn 15） | `docs/规则库.md`、`pinpilot/rules.py`、`tests/test_rules_library.py`（每条规则至少一个正例） |
 | 真实 EDA 网表接入 | `samples/eprj3_case2_esp8266/`（真实 `.eprj3` 工程）→ `tests/fixtures/case2_esp8266_eprj3.protel2.net`（CLI 导出）、`tests/fixtures/quickstart_netlist.protel2.net`（`.eprj2` CLI 导出）、`tests/fixtures/yuzuki_esp32s3.net`（真实开源工程） |
 | 5 家 × 3 案例横评 | `docs/provider_matrix.html`、`docs/provider_bench.json`、`python tools/bench_providers.py deepseek qwen zhipu siliconflow moonshot` |
-| 换模型后功能等价性（含 11/15 复评） | `docs/provider_equiv.json`、`python tools/provider_equiv_diff.py` |
+| 换模型后离线对照（网表脚采用率 3/10、静态复评 11/15；非功能级等价对照） | `docs/provider_equiv.json`、`docs/provider_equiv.html`、`python tools/provider_equiv_diff.py` |
 | 修复不许删功能（守门） | `pinpilot/repair.py::guard_repair`、`tests/test_repair_guard.py`（符号级 + 实参级两层） |
 | 别的 AI 客户端怎么用上它（MCP） | `python -m pinpilot.mcp_server`、`python tools/mcp_smoke.py`（9 步自检）、`docs/mcp_smoke.txt`、`tests/test_mcp_server.py` |
 | 8 脚 I2C/I2S 全外设板端闭环 | `docs/pinmap_xiaozhi_8pin.html`、`hil/xiaozhi_8pin_test/xiaozhi_8pin_test.ino`、`docs/提交材料清单.md` 第 5 节 |
