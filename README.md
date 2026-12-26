@@ -12,6 +12,8 @@
 
 **记忆点**：**网表给假设，编译给门槛，板子给判据；串口回读才算完。** 不承诺模型照网表写；承诺偏离可发现、失败可回灌、整链 PASS 必须含串口回读。
 
+**叙事一句话（防「叙事偏移」质疑）**：Agent 核心始终是「网表 → 固件 → static/compile/upload/serial 四阶段验证 → 失败回灌」；96.32 s EDA 画板全程录屏是**同一个 Agent 用嘉立创 EDA 官方 `lceda-pro` CLI 把「工程从哪来」外化出来**的演示，不是把项目改成画板工具——演示里导出的网表正是主链路的输入（`tools/video/eda_replay/`、`docs/发布文案_EDA画板实测版.md`）。
+
 **三条最强证据**（同档，均可当场核验）：
 
 1. **8 脚全外设板端闭环**：真实小智 AI 板（ESP32-S3，rev v0.2 / 16 MB flash / 8 MB Octal PSRAM），8 个引脚 / 3 个外设（SSD1306 / INMP441 / MAX98357A），9 阶段 **529.8 s PASS**；编译 292 541 B（22% flash）、RAM 18 724 B（5%）、烧录 292 912 B（hash verified），串口回读 `I2C 0x3C` + 麦克风 RMS 8.965~21.284 + 1 kHz/2 kHz 音调 + `PINPILOT_8PIN_OK` → `docs/pinmap_xiaozhi_8pin.html`、`hil/xiaozhi_8pin_test/`。
