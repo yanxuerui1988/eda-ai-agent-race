@@ -18,7 +18,7 @@
 
 1. **8 脚全外设板端闭环**：真实小智 AI 板（ESP32-S3，rev v0.2 / 16 MB flash / 8 MB Octal PSRAM），8 个引脚 / 3 个外设（SSD1306 / INMP441 / MAX98357A），9 阶段 **529.8 s PASS**；编译 292 541 B（22% flash）、RAM 18 724 B（5%）、烧录 292 912 B（hash verified），串口回读 `I2C 0x3C` + 麦克风 RMS 8.965~21.284 + 1 kHz/2 kHz 音调 + `PINPILOT_8PIN_OK` → `docs/pinmap_xiaozhi_8pin.html`、`hil/xiaozhi_8pin_test/`。
 2. **Case2 模型产物上板**：同一块 ESP-12F 原模组（ESP8266EX / 4MB / MAC `50:02:91:7b:8f:99`）上 **DeepSeek / qwen / moonshot 3 家全链 PASS**（回读 `PINPilot_OK:WIFI`，真连上 Wi-Fi 才打印）→ `docs/report_case2_hil_esp12f.json`、`docs/report_case2_hil_esp12f_{qwen,moonshot,siliconflow}.json`；同一张 `.eprj3` 网表的 DeepSeek 固件在 ESP-01 模组上也 PASS。
-3. **Case3 真 AT 配网**：① 被控模组 ESP-01 刷乐鑫官方 AT 1.7.5.0 + 外部主控（本机 USB-UART）→ `AT+CWMODE=1` → `AT+CWJAP` 6.07s（`WIFI GOT IP` + `OK`）→ `STAIP 192.168.1.252` → `PINPilot_OK:AT` → `docs/report_case3_at_real.json` / `.html`；② **MCU 版外部主控（2026-12-26，ESP32-Classic D0WD-V3，UART2 经 GPIO matrix：RX=GPIO22 / TX=GPIO23）→ ESP-12F 官方 AT 1.7.5.0**：`AT+CWMODE=1` → `AT+CWJAP` 5.90s（`WIFI CONNECTED` + `WIFI GOT IP` + `OK`）→ `STAIP 192.168.1.4` → `PINPilot_OK:AT` → `docs/report_case3_at_real_mcu_esp32.json` / `.html`（`hil/at_host_esp32/`、`tools/at_case3_real_mcu.py --variant esp32`）。**跑的是官方 AT 固件，不冒充模型产物**；ESP32-S3 版主控固件已入库、**板端未复测**。
+3. **Case3 真 AT 配网**：① 被控模组 ESP-01 刷乐鑫官方 AT 1.7.5.0 + 外部主控（本机 USB-UART）→ `AT+CWMODE=1` → `AT+CWJAP` 6.07s（`WIFI GOT IP` + `OK`）→ `STAIP 192.168.1.252` → `PINPilot_OK:AT` → `docs/report_case3_at_real.json` / `.html`；② **MCU 版外部主控（2026-12-26，ESP32-Classic D0WD-V3，UART2 经 GPIO matrix：RX=GPIO22 / TX=GPIO23）→ ESP-12F 官方 AT 1.7.5.0**：`AT+CWMODE=1` → `AT+CWJAP` 5.90s（`WIFI CONNECTED` + `WIFI GOT IP` + `OK`）→ `STAIP 192.168.1.4` → `PINPilot_OK:AT` → `docs/report_case3_at_real_mcu_esp32.json` / `.html`（`hil/at_host_esp32/`、`tools/at_case3_real_mcu.py --variant esp32`）。**跑的是官方 AT 固件，不冒充模型产物**；ESP32-S3 版主控固件已入库、**板端未复测**。模型产物侧 5 家已全部上 ESP-01 尝试：2 家四阶段全 PASS 但仅回读握手标记、不算真 AT 配网（见下方归因表与成绩单）。
 
 **边界（必须与上面同段读）**：上述 PASS 覆盖的是**上电、通信与信号链通路的可观测回读**，不等于 OLED 显示内容正确、麦克风信噪比达标、功放失真度合格。
 
@@ -30,7 +30,7 @@
 | 网表目标脚采用 **3/10**（case2 3/5、case1 **0/5**，case3 走 UART 无目标脚） | 网表注入是**生成基线**不是采用保证；没有网表基线连"偏离"都无法定义。偏离由静态规则、真实编译、板端回读三层裁决；case1 未做真实编译，不声称编译必失败 |
 | 真实编译 case2 **4/5**、case3 **4/5** | 编译失败的两组都已被静态规则提前判失败；**反向不成立**（zhipu case3 静态失败、编译通过），不称两组集合重合，只说"静态更严格、更早" |
 | Case2 上板 **1 串口 FAIL / 1 未上板** | siliconflow 产物缺 `Serial.begin()`，静态规则 C09 在烧板前已 warn 预警、板端应验；只记「串口无输出」，不推断 Wi-Fi 连没连上；zhipu 静态 + 编译 FAIL 未上板 |
-| Case3 模型产物**仅 1 家到上板握手** | 该产物自己发 AT 等 OK、AT 交互语义不成立，不算配网成功；真 AT 配网跑的是官方固件，**不冒充模型产物**；其余 4 家未上板 |
+| Case3 模型产物 **2 家四阶段全 PASS / 3 家未到握手** | 5 家全部上 ESP-01（COM4）尝试：DeepSeek、siliconflow 全链 PASS 仅回读 `PINPilot_OK:AT`，该产物自己发 AT 等 OK、AT 交互语义不成立，**不算配网成功**；moonshot、zhipu 串口 15.0s 内未收到标记（FAIL），qwen 静态 + 编译 FAIL 未烧录；真 AT 配网跑的是官方固件，**不冒充模型产物** |
 | 覆盖不均衡 + 历史 9 个 commit 残留失效 Key 字符串 | 旧的明文 Key 已于 2026-12-25 在 DeepSeek 后台删除并轮换（实测 401），历史里只剩失效字符串；`filter-repo` 清历史属可选加强项、未做 |
 
 **对冲（与上表同段读）**：真 AT 配网 **2 项 PASS**——PC USB-UART 版（台账 #21，`docs/report_case3_at_real.json`）＋ ESP32-Classic MCU 开发板版（台账 #26，`docs/report_case3_at_real_mcu_esp32.json`；`AT+CWJAP` 5.90s / `STAIP 192.168.1.4`）；均跑乐鑫官方 AT 固件，不冒充模型产物。
@@ -52,7 +52,7 @@
 
 只想看一次真机：`runs/20261225-092229-esp32s3-web`（9 阶段 PASS 529.8 s，含 prompt 原文与生成代码；该目录不入库，公开证据见 `docs/pinmap_xiaozhi_8pin.html` + `hil/xiaozhi_8pin_test/`）。
 
-### 成绩单（主口径，截至 2026-12-26 凌晨实测，含对我们不利的数字）
+### 成绩单（主口径，截至 2026-12-26 下午实测，含对我们不利的数字）
 
 > 三个数字维度不同，不互相替代、不再混用；唯一口径表见 `docs/统一数字口径表.md`。
 
@@ -63,7 +63,7 @@
 | 网表目标脚被模型采用 | **3/10 组**（case2 3/5、case1 **0/5**、case3 无目标脚） | 同上，字段 `goal_covered / goal_pins` |
 | 真实编译（无实物板也能编） | case2 **4/5**、case3 **4/5**，固件 **236 436–241 176 B** | `docs/compile_case2.json`、`docs/compile_case3.json` |
 | 上板 · 模型产物（Case2，ESP-12F 原模组，MAC `50:02:91:7b:8f:99`，COM4） | **3 PASS / 1 串口 FAIL / 1 未上板**：**DeepSeek** 编译 42.61s / 烧录 31.59s / 回读 27.5s 内 `IP: 192.168.1.4` + `PINPilot_OK:WIFI`；**qwen** 58.90s / 26.21s / 159.29s 回读 `IP address: 192.168.1.4` + `PINPilot_OK:WIFI`；**moonshot** 41.47s / 26.21s / 55.26s 回读 `IP: 192.168.1.4` + `PINPilot_OK:WIFI`（Wi-Fi 真连上才打印）；**siliconflow** 编译 61.93s → 烧录 27.68s 成功，但产物没调 `Serial.begin()`，串口 300 s 0 字节记 **FAIL**（静态规则 C09 在烧板前已 warn 预警，属规则命中；74880 抓到 ROM 日志 `boot mode:(3,6)`＝正常 Flash 启动）；**zhipu** static FAIL（2 条）+ 编译 FAIL，未上板。同一张 `.eprj3` 网表的 DeepSeek 固件在 **ESP-01 模组**上也 PASS（编译 80.64s / 烧录 33.58s / 回读 4.64s，`IP: 192.168.1.252`） | `docs/report_case2_hil_esp12f.json`、`docs/report_case2_hil_esp12f_{qwen,moonshot,siliconflow}.json` / `.html`、`docs/report_case2_hil_esp12f_siliconflow_serial.txt`、`docs/report_case2_hil_esp01.json` |
-| 上板 · 模型产物（Case3，ESP-01 模组） | **1 项仅握手**：DeepSeek 固件编译 13.59s + 烧录 26.93s + 回读 `PINPilot_OK:AT`，但该产物自己发 AT 等 OK、AT 交互语义不成立，**不算配网成功**；其余 4 家未上板 | `docs/report_case3_hil_esp01.json` / `.html` |
+| 上板 · 模型产物（Case3，ESP-01 模组，COM4） | **5 家全部上板尝试：2 家四阶段全 PASS（仅握手标记）/ 2 家串口 FAIL / 1 家静态 + 编译 FAIL 未烧录**：**DeepSeek**（12-25）static 0.01s / compile 13.59s / upload 26.93s / serial 0.53s；**siliconflow**（12-26 下午）static 0.01s / compile 24.27s / upload 27.04s / serial 0.27s，均回读 `PINPilot_OK:AT`；**moonshot** static 0.01 / compile 15.96 / upload 27.22 / serial FAIL 15.48s（15.0s 内未收到标记；只在 `doJoin()` 返回 true 后打印，自己发 AT 等 OK 等不到）；**zhipu** static FAIL 2 条（GPIO0 不在网表允许脚、对 UART0 脚 `pinMode(1)`）+ compile 68.87 / upload 27.68 / serial FAIL 15.43s（`pinMode(1, OUTPUT)` 后又 `SoftwareSerial(0,1)` 占用 UART0 TX，把 Serial 标记弄没）；**qwen** static FAIL（把 GPIO2 当脚号）+ compile FAIL 7.31s（`'GPIO2' was not declared in this scope`），未烧录。**边界**：全链 PASS 只证明上板握手标记，不算真 AT 配网成功；烧录前 COM4 实测 `AT+GMR` = 1.7.5.0 / SDK 3.0.5(b29dcd3) / Bin 1.7.5，`hil_case3` 会覆盖烧写，故为各产物自身上板测试 | `docs/report_case3_hil_esp01.json`、`docs/report_case3_hil_esp01_{siliconflow,moonshot,zhipu,qwen}.json` / `.html`、`tools/hil_case3.py`、`docs/真机实测记录.md` 第十五节 |
 | 上板 · 真 AT 配网（官方 AT 1.7.5.0 + 外部主控；PC 版与 ESP32-Classic MCU 板版各 1 项 PASS） | **2 项 PASS**：① 外部主控＝本机 USB-UART（`tools/at_case3_real.py`，ESP-01 模组）：`AT+CWMODE=1` → `AT+CWJAP` 6.07s（`WIFI CONNECTED` + `WIFI GOT IP` + `OK`）→ `STAIP 192.168.1.252` → `PINPilot_OK:AT`；② 外部主控＝**ESP32-Classic（ESP32-D0WD-V3）MCU 开发板**（UART2 GPIO22←ESP-12F TX / GPIO23→ESP-12F RX，`hil/at_host_esp32/` + `tools/at_case3_real_mcu.py --variant esp32`，被控 ESP-12F / 4MB / MAC `50:02:91:7b:8f:99`）：`AT+CWMODE=1` → `AT+CWJAP` 5.90s（`WIFI CONNECTED` + `WIFI GOT IP` + `OK`）→ `STAIP 192.168.1.4` → `PINPilot_OK:AT`（2026-12-26）。**跑的是官方 AT 固件，不冒充模型产物**；ESP32-S3 当主控的固件与驱动已入库、**板端未复测** | `docs/report_case3_at_real.json` / `.html`、`docs/report_case3_at_real_mcu_esp32.json` / `.html`、`tools/at_case3_real.py`、`tools/at_case3_real_mcu.py`、`hil/at_host_esp32/`、`hil/at_host_esp32s3/` |
 | 上板 · 8 脚全外设（ESP32-S3）+ 真实开源工程 | **PASS**：小智 8 脚 I2C `0x3C` + 麦 RMS + 喇叭音调 + `PINPILOT_8PIN_OK`（9 阶段 529.8 s）；真实开源工程四项 PASS（static 0.00 / compile 74.99 / upload 8.49 / serial 0.59 s） | `docs/pinmap_xiaozhi_8pin.html`、`hil/xiaozhi_8pin_test/`、`docs/report_yuzuki_esp32s3.html` |
 | 离线回归 | **94 项全过**（`PINPILOT_MOCK=1 pytest tests -q`） | 本地一条命令 |

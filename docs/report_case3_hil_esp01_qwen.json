@@ -1,0 +1,39 @@
+{
+  "ok": false,
+  "chip": "esp01",
+  "stages": [
+    {
+      "stage": "static",
+      "ok": false,
+      "skipped": false,
+      "errors": [
+        "把 GPIO2 当脚号直接用（内核未定义该宏，实测编译失败），应写 2"
+      ],
+      "log": "",
+      "duration": 0.008,
+      "warnings": [
+        "[N07] [手册] GPIO2 是 strapping 脚（启动模式辅助（上电须为高，模组上已有上拉）），作输出/双向时上电瞬间电平由外部电路决定（NET_GPIO2）",
+        "[N08] [手册] GPIO2：可用于输出，但上电瞬间不能为低"
+      ]
+    },
+    {
+      "stage": "compile",
+      "ok": false,
+      "skipped": false,
+      "errors": [
+        "C:\\Users\\Administrator\\AppData\\Local\\Temp\\pinpilot_sketch_1uir0d5b\\pinpilot_sketch_1uir0d5b.ino: In function 'void setup()':\nC:\\Users\\Administrator\\AppData\\Local\\Temp\\pinpilot_sketch_1uir0d5b\\pinpilot_sketch_1uir0d5b.ino:10:11: error: 'GPIO2' was not declared in this scope\n   10 |   pinMode(GPIO2, OUTPUT);\n      |           ^~~~~\n\nError during build: exit status 1\n"
+      ],
+      "log": "C:\\Users\\Administrator\\AppData\\Local\\Temp\\pinpilot_sketch_1uir0d5b\\pinpilot_sketch_1uir0d5b.ino: In function 'void setup()':\nC:\\Users\\Administrator\\AppData\\Local\\Temp\\pinpilot_sketch_1uir0d5b\\pinpilot_sketch_1uir0d5b.ino:10:11: error: 'GPIO2' was not declared in this scope\n   10 |   pinMode(GPIO2, OUTPUT);\n      |           ^~~~~\n\nError during build: exit status 1\n\n\n\u001b[92mUsed platform\u001b[0m   \u001b[92mVersion\u001b[0m \u001b[90mPath\u001b[0m\n\u001b[93mesp8266:esp8266\u001b[0m 3.1.1   \u001b[90mD:\\mixly2.0\\arduino-cli\\Arduino15\\packages\\esp8266\\hardware\\esp8266\\3.1.1\u001b[0m\n",
+      "duration": 7.311,
+      "warnings": []
+    }
+  ],
+  "errors": [
+    "把 GPIO2 当脚号直接用（内核未定义该宏，实测编译失败），应写 2",
+    "C:\\Users\\Administrator\\AppData\\Local\\Temp\\pinpilot_sketch_1uir0d5b\\pinpilot_sketch_1uir0d5b.ino: In function 'void setup()':\nC:\\Users\\Administrator\\AppData\\Local\\Temp\\pinpilot_sketch_1uir0d5b\\pinpilot_sketch_1uir0d5b.ino:10:11: error: 'GPIO2' was not declared in this scope\n   10 |   pinMode(GPIO2, OUTPUT);\n      |           ^~~~~\n\nError during build: exit status 1\n"
+  ],
+  "warnings": [
+    "[N07] [手册] GPIO2 是 strapping 脚（启动模式辅助（上电须为高，模组上已有上拉）），作输出/双向时上电瞬间电平由外部电路决定（NET_GPIO2）",
+    "[N08] [手册] GPIO2：可用于输出，但上电瞬间不能为低"
+  ]
+}
