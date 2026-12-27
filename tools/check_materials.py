@@ -273,6 +273,10 @@ def run_all() -> list:
 
 
 def main() -> int:
+    try:                                   # Windows 控制台/CI 默认 cp1252，打印中文会抛 UnicodeEncodeError
+        sys.stdout.reconfigure(encoding="utf-8", errors="replace")
+    except Exception:
+        pass
     verbose = "-v" in sys.argv[1:]
     results = run_all()
     bad = [r for r in results if not r["ok"]]

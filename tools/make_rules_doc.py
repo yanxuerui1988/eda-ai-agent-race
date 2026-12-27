@@ -77,6 +77,10 @@ def render() -> str:
 
 
 def main():
+    try:                                   # Windows 控制台/CI 默认 cp1252，打印中文会抛 UnicodeEncodeError
+        sys.stdout.reconfigure(encoding="utf-8", errors="replace")
+    except Exception:
+        pass
     out = os.path.join(ROOT, "docs", "规则库.md")
     text = render()
     if "--check" in sys.argv[1:]:

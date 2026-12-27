@@ -17,6 +17,10 @@ jobs:
   offline-checks:
     runs-on: windows-latest
     timeout-minutes: 15
+    env:
+      # Windows runner 默认 cp1252 控制台，脚本要打印中文，统一强制 UTF-8
+      PYTHONIOENCODING: "utf-8"
+      PYTHONUTF8: "1"
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
