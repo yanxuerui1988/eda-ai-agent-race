@@ -511,3 +511,16 @@ def test_matrix_unverified_reason_enum():
     assert total == m["counts"]["unverified"]
     md = casepack_matrix.matrix_markdown(m)
     assert "未复算原因" in md and "unverified_reason" not in md
+
+def test_matrix_scope_separates_missing_from_board():
+    """范围列不得被 unverified 一刀切：有代码但失败在 serial 的应是 needs_board，不是缺证据。"""
+    from pinpilot import casepack_matrix
+
+    m = casepack_matrix.build_matrix(root=REPO)
+    rows = {r["case_id"]: r for r in m["rows"]}
+    assert rows["case2_hil_esp12f_siliconflow"]["scope"].startswith("needs_board")
+    assert rows["case3_hil_esp01_moonshot"]["scope"].startswith("needs_board")
+    assert rows["case2_hil"]["scope"].startswith("unverified")
+    assert rows["case3_hil_esp01_zhipu"]["scope"].startswith("static_only")
+    md = casepack_matrix.matrix_markdown(m)
+    assert "可复现范围分布" in md and "needs_board 2" in md

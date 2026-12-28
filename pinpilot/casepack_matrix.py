@@ -47,7 +47,8 @@ def _reason(bundle: Dict[str, Any], verdict: str) -> str:
 
 
 def _scope(row: Dict[str, Any]) -> str:
-    if row.get("verdict") == "unverified":
+    """可复现范围只看"离线能核到哪一步"，与判定分开：缺证据 / 需板端 / 仅静态可算。"""
+    if not row.get("code_available"):
         return SCOPE_NONE
     if row.get("expected_stage") in ("compile", "board", "flash", "serial"):
         return SCOPE_BOARD
@@ -85,6 +86,7 @@ def build_matrix(root: Optional[str] = None) -> Dict[str, Any]:
             "scope": "",
             "replayed": bool(stages),
             "static_ok": bool(stages and stages[0].get("ok")),
+            "code_available": bool((bundle.get("code") or {}).get("available")),
         })
     for row in rows:
         row["scope"] = _scope(row)
@@ -116,10 +118,18 @@ def matrix_markdown(matrix: Dict[str, Any]) -> str:
     counts = matrix.get("counts") or {}
     dist = "、".join("{} {}".format(k, v) for k, v in counts.items() if v) or "-"
     reasons = "、".join("{} {}".format(k, v) for k, v in (matrix.get("unverified_reasons") or {}).items()) or "-"
+    scopes: Dict[str, int] = {}
+    for row in rows:
+        key = (row.get("scope") or "").split("（")[0]
+        if key:
+            scopes[key] = scopes.get(key, 0) + 1
+    scope_dist = "、".join("{} {}".format(k, v) for k, v in scopes.items()) or "-"
     lines = [
         "# PinPilot 失败样本判定矩阵",
         "",
         "样本数 **{}**；判定分布：{}".format(matrix.get("total", len(rows)), dist),
+        "",
+        "可复现范围分布：{}（范围列只看离线能核到哪一步，与判定列分开读）。".format(scope_dist),
         "",
         "未复算原因分布：{}（`no_code_binding` = 失败报告未绑定生成代码；"
         "`failed_stage_non_static` = 预期失败点在 compile/板端/serial，静态重放原理上核不到；"
