@@ -146,6 +146,9 @@ def test_bindings_gate_pass():
     assert len(bd["rulepack_hash"]) == 64 and len(bd["code_sha256"]) == 64
     assert len(bd["netlist_sha256"]) == 64
     assert "mismatch" in bd["criteria"] and "unverified" in bd["criteria"]
+    # ready→bound：绑定齐全只代表可重放，绝不能显示 PASS
+    assert b["replay"]["verdict"] == "bound" and b["replay"]["passed"] is False
+    assert bd["binding_scope"] == "example"
     assert "离线" in bd["verification_scope"]
     run_ok = casepack.build_bundle("case3_zhipu", root=REPO)
     assert "可重放" in run_ok["bindings"]["verification_scope"]

@@ -426,11 +426,12 @@ def build_bundle(case_id: str, root: Optional[str] = None,
 
     needs_hw = failing in ("upload", "serial")
     bindings = _bindings(code, netlist_path, needs_hw)
+    bindings["binding_scope"] = "example" if kind == "hil_report" else "actual"
     if kind == "hil_report":
         bindings["netlist_binding_note"] = (
             "网表 sha256 绑的是仓库内示例网表证据，不一定等于该次上板实际所用网表；"
             "故该样本只能作局部静态重放")
-    replay_verdict = "ready"
+    replay_verdict = "bound"
     missing = [k for k in ("rulepack_hash", "code_sha256", "netlist_sha256")
                if not bindings.get(k)]
     if missing:
@@ -457,7 +458,9 @@ def build_bundle(case_id: str, root: Optional[str] = None,
         "netlist": dict(netlist, source_rel=net_rel),
         "code": code,
         "bindings": bindings,
-        "replay": {"verdict": replay_verdict, "commands": commands,
+        "replay": {"verdict": replay_verdict, "passed": False,
+                   "passed_note": "绑定齐全只说明可重放；是否与当初结论一致须 verify_replay 实算，未实算不得显示 PASS",
+                   "commands": commands,
                    "offline_static": bool(code.get("available")),
                    "needs_hardware": needs_hw,
                    "boundary": ("该样本的失败点在板端回读，离线只能重放静态与编译部分，"
@@ -513,10 +516,11 @@ def replay_markdown(bundle: Dict[str, Any]) -> str:
         "",
         f"- 重放状态：`{bundle['replay'].get('verdict')}`"
         + (f"（缺 {', '.join((bundle.get('bindings') or {}).get('missing') or [])}）"
-           if bundle['replay'].get("verdict") != "ready" else ""),
+           if bundle['replay'].get("verdict") != "bound" else ""),
         f"- 预期口径版本：`{b.get('expected_schema','')}`；规则包 hash：`{(b.get('rulepack_hash') or '（缺失）')[:16]}`…",
         f"- 代码 sha256：`{(b.get('code_sha256') or '（缺失）')[:16]}`…；网表 sha256：`{(b.get('netlist_sha256') or '（缺失）')[:16]}`…",
-        f"- 验证范围：{b.get('verification_scope','')}",
+        f"- 验证范围：{b.get('verification_scope','')}；绑定来源：`{b.get('binding_scope','')}`（example=仓库示例证据，不等于该次实测）",
+        "- replay_passed：**false**（未实算对比，不得显示 PASS）",
         f"- 判定：{b.get('criteria','')}",
         "",
         "## 阶段记录",
@@ -644,7 +648,9 @@ def bundle_lines(bundle: Dict[str, Any]) -> List[str]:
     bd = bundle.get("bindings") or {}
     out.append("重放状态：{}".format(bundle["replay"].get("verdict") or "-")
                + (f"（缺 {'、'.join(bd.get('missing') or [])}）"
-                  if bundle["replay"].get("verdict") != "ready" else ""))
+                  if bundle["replay"].get("verdict") != "bound" else ""))
+    out.append("replay_passed：false（未实算对比，不得显示 PASS）；绑定来源 {}".format(
+        bd.get("binding_scope") or "-"))
     out.append("重放绑定：rulepack {} 代码 {} 网表 {} 范围 {}".format(
         (bd.get("rulepack_hash") or "缺失")[:12],
         (bd.get("code_sha256") or "缺失")[:12],
