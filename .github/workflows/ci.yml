@@ -61,5 +61,7 @@ jobs:
         run: python tools/check_casepack_manifest.py
       - name: Casepack matrix freshness
         run: python tools/check_casepack_matrix.py
+      - name: Advice sweep freshness
+        run: python tools/advice_sweep.py --check
       - name: Secret scan (worktree + full history)
         run: python tools/check_secrets.py --history

@@ -1,0 +1,183 @@
+{
+  "generated_by": "tools/advice_sweep.py",
+  "metric": "Advisor 建议采纳修复率（静态，未编译未上板）",
+  "source": "docs/provider_equiv.json 中 static_ok=false 的样本",
+  "scope_note": "不覆盖冻结口径「现行静态复评 11/15」；本指标单列。样本失败点在生成代码（幻觉脚/宏名当脚号/UART 脚当 IO），网表本身无引脚冲突，故 turned_pass 表示「代码静态复评是否已 PASS」；设计层建议由 advisor.advise 给出。",
+  "summary": {
+    "samples": 4,
+    "suggested": 1,
+    "turned_pass": 0,
+    "blocked_reasons": {
+      "no_pin_level_violation": 1,
+      "code_level_edit_required": 3
+    },
+    "matches_equiv_all": true
+  },
+  "samples": [
+    {
+      "case": "case1",
+      "provider": "qwen",
+      "code_path": "generated_case1_qwen.ino",
+      "chip": "esp32s3",
+      "before": {
+        "static_ok": false,
+        "error_count": 1,
+        "errors": [
+          "引脚宏被写成符号名 GPIO21（ESP32 内核未定义该宏），必须写成数字"
+        ],
+        "matches_equiv": true
+      },
+      "advice": {
+        "violation_count": 0,
+        "suggested_count": 0,
+        "advices": []
+      },
+      "netlist_level": {
+        "before_violations": 4,
+        "after_violations": 4,
+        "fixed_count": 0,
+        "verification_scope": "static_only"
+      },
+      "turned_pass": false,
+      "blocked_by": "no_pin_level_violation",
+      "note": "turned_pass 指的是代码静态复评是否转 PASS；本脚本只做设计层建议，不改代码"
+    },
+    {
+      "case": "case2",
+      "provider": "zhipu",
+      "code_path": "generated_case2_zhipu.ino",
+      "chip": "esp8266",
+      "before": {
+        "static_ok": false,
+        "error_count": 2,
+        "errors": [
+          "PINPilot_OK 未写在字符串字面量里（少引号会导致编译失败）",
+          "把 GPIO2 当脚号直接用（内核未定义该宏，实测编译失败），应写 2"
+        ],
+        "matches_equiv": true
+      },
+      "advice": {
+        "violation_count": 1,
+        "suggested_count": 1,
+        "advices": [
+          {
+            "pin": "GPIO2",
+            "kind": "strapping",
+            "reason": "GPIO2 是 strapping 脚（启动模式辅助），作输出时上电瞬间电平会干扰启动（NET_LED）",
+            "candidates": [
+              {
+                "pin": "GPIO12",
+                "reason": "普通可输出 GPIO，未被占用，无 strapping / 固定功能 / 保留 / 模组差异限制",
+                "evidence": "esp8266: 手册 caps 确认 usable=true, output_capable=true"
+              },
+              {
+                "pin": "GPIO13",
+                "reason": "普通可输出 GPIO，未被占用，无 strapping / 固定功能 / 保留 / 模组差异限制",
+                "evidence": "esp8266: 手册 caps 确认 usable=true, output_capable=true"
+              },
+              {
+                "pin": "GPIO14",
+                "reason": "普通可输出 GPIO，未被占用，无 strapping / 固定功能 / 保留 / 模组差异限制",
+                "evidence": "esp8266: 手册 caps 确认 usable=true, output_capable=true"
+              }
+            ],
+            "suggestion": "将 NET_LED 从 GPIO2 改接到 GPIO12（普通可输出 GPIO，未被占用，无 strapping / 固定功能 / 保留 / 模组差异限制）",
+            "why_not_count": 4
+          }
+        ]
+      },
+      "netlist_level": {
+        "before_violations": 2,
+        "after_violations": 0,
+        "fixed_count": 2,
+        "verification_scope": "static_only"
+      },
+      "turned_pass": false,
+      "blocked_by": "code_level_edit_required",
+      "note": "turned_pass 指的是代码静态复评是否转 PASS；本脚本只做设计层建议，不改代码"
+    },
+    {
+      "case": "case3",
+      "provider": "qwen",
+      "code_path": "generated_case3_qwen.ino",
+      "chip": "esp01",
+      "before": {
+        "static_ok": false,
+        "error_count": 1,
+        "errors": [
+          "把 GPIO2 当脚号直接用（内核未定义该宏，实测编译失败），应写 2"
+        ],
+        "matches_equiv": true
+      },
+      "advice": {
+        "violation_count": 1,
+        "suggested_count": 0,
+        "advices": [
+          {
+            "pin": "GPIO2",
+            "kind": "strapping",
+            "reason": "GPIO2 是 strapping 脚（启动模式辅助），作输出时上电瞬间电平会干扰启动（NET_GPIO2）",
+            "candidates": [],
+            "suggestion": "无可行替代脚：ESP-01 仅引出 GPIO0/2（strapping）与 UART0（GPIO1/3），当前均被占用或属固定功能，请先释放引脚或更换模组",
+            "why_not_count": 4
+          }
+        ]
+      },
+      "netlist_level": {
+        "before_violations": 1,
+        "after_violations": 1,
+        "fixed_count": 0,
+        "verification_scope": "static_only"
+      },
+      "turned_pass": false,
+      "blocked_by": "code_level_edit_required",
+      "note": "turned_pass 指的是代码静态复评是否转 PASS；本脚本只做设计层建议，不改代码"
+    },
+    {
+      "case": "case3",
+      "provider": "zhipu",
+      "code_path": "generated_case3_zhipu.ino",
+      "chip": "esp01",
+      "before": {
+        "static_ok": false,
+        "error_count": 2,
+        "errors": [
+          "引脚 GPIO0 不在网表允许引脚 ['1', '2', '3', 'RX', 'TX'] 中（疑似幻觉）",
+          "对 UART0 串口脚做了 GPIO 操作：pinMode(1)；这些脚被 Serial 占用，当普通 IO 用会让串口回读拿不到 PINPilot_OK"
+        ],
+        "matches_equiv": true
+      },
+      "advice": {
+        "violation_count": 2,
+        "suggested_count": 0,
+        "advices": [
+          {
+            "pin": "GPIO0",
+            "kind": "strapping",
+            "reason": "GPIO0 是 strapping 脚（启动模式选择），作输出时上电瞬间电平会干扰启动（该网络）",
+            "candidates": [],
+            "suggestion": "无可行替代脚：ESP-01 仅引出 GPIO0/2（strapping）与 UART0（GPIO1/3），当前均被占用或属固定功能，请先释放引脚或更换模组",
+            "why_not_count": 4
+          },
+          {
+            "pin": "GPIO1",
+            "kind": "fixed_function",
+            "reason": "GPIO1 是 TXD 固定功能脚，被当普通 IO 占用会打断串口/USB 回读（NET_UART_TX）",
+            "candidates": [],
+            "suggestion": "无可行替代脚：ESP-01 仅引出 GPIO0/2（strapping）与 UART0（GPIO1/3），当前均被占用或属固定功能，请先释放引脚或更换模组",
+            "why_not_count": 4
+          }
+        ]
+      },
+      "netlist_level": {
+        "before_violations": 1,
+        "after_violations": 1,
+        "fixed_count": 0,
+        "verification_scope": "static_only"
+      },
+      "turned_pass": false,
+      "blocked_by": "code_level_edit_required",
+      "note": "turned_pass 指的是代码静态复评是否转 PASS；本脚本只做设计层建议，不改代码"
+    }
+  ]
+}
