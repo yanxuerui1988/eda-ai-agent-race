@@ -120,3 +120,17 @@ def test_redact_text_masks_values():
     red = audit.redact_text(raw)
     assert "Zx9Yw8Vu7Ts6Rq5Po4Nm3Lk2" not in red
     assert "***" in red
+
+
+def test_scan_paths_tolerates_cross_drive_relpath_error(tmp_path, monkeypatch):
+    """Windows 下仓库在 D:、临时目录在 C: 时 os.path.relpath 会抛 ValueError，扫描不应崩溃。"""
+    (tmp_path / "ok.txt").write_text("nothing secret here", encoding="utf-8")
+
+    def _boom(path, start=None):
+        raise ValueError("path is on mount 'C:', start on mount 'D:'")
+
+    monkeypatch.setattr(audit.os.path, "relpath", _boom)
+    res = audit.scan_paths([str(tmp_path)])
+    assert res["passed"] is True
+    assert res["scanned_files"] == 1
+    assert res["findings"] == []

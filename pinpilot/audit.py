@@ -113,6 +113,14 @@ def redact_text(text: str) -> str:
     return out
 
 
+def _display_path(path: str) -> str:
+    """尽量返回相对 cwd 的展示路径；Windows 跨盘符（如仓库在 D:、临时目录在 C:）时退回绝对路径。"""
+    try:
+        return os.path.relpath(path, os.getcwd())
+    except ValueError:
+        return path
+
+
 def _iter_files(paths: Iterable[str]) -> Iterable[Tuple[str, str]]:
     for raw in paths or []:
         p = os.path.abspath(raw)
@@ -122,7 +130,8 @@ def _iter_files(paths: Iterable[str]) -> Iterable[Tuple[str, str]]:
             for root, dirs, files in os.walk(p):
                 dirs[:] = sorted(d for d in dirs if d not in SKIP_DIRS)
                 for name in sorted(files):
-                    yield os.path.relpath(os.path.join(root, name), os.getcwd()), os.path.join(root, name)
+                    full = os.path.join(root, name)
+                    yield _display_path(full), full
         else:
             raise ValueError(f"路径不存在: {raw}")
 
