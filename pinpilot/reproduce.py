@@ -30,8 +30,8 @@ EXPECTED = {
     "compile_case2": "4/5",
     "compile_case3": "4/5",
     "compile_total": "12/15",
-    "mcp_steps": "9",
-    "mcp_tools": "4",
+    "mcp_steps": "10",
+    "mcp_tools": "5",
     "guard": "3/3",
     "materials": "13/13",
 }

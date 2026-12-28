@@ -1,17 +1,20 @@
 # -*- coding: utf-8 -*-
 """MCP 响应契约（structuredContent：schema_version / ok / error_code）回归。
 
-约束：不新增 MCP 工具（仍 4 个）；旧字段 content / isError 与 JSON-RPC 协议层行为保持兼容。
+约束：MCP 工具 5 个（第二十八轮新增 pinpilot_advise，口径 4→5 已同步）；
+旧字段 content / isError 与 JSON-RPC 协议层行为保持兼容。
 """
 
 from __future__ import annotations
 
+import json
 from pathlib import Path
 
 from pinpilot import mcp_server as m
 
 ROOT = Path(__file__).resolve().parent.parent
 S3 = ROOT / "tests" / "fixtures" / "esp32s3_schematic.json"
+CONFLICT = ROOT / "tests" / "fixtures" / "esp32s3_uart_conflict.json"
 
 
 def _check(res, tool, ok):
@@ -98,11 +101,64 @@ def test_unknown_tool_structured_and_protocol_error():
     assert reply["error"]["code"] == -32602
 
 
-def test_tools_list_still_four_tools():
+def test_tools_list_still_five_tools():
     reply = m.handle_message({"jsonrpc": "2.0", "id": 1, "method": "tools/list"})
     names = [t["name"] for t in reply["result"]["tools"]]
-    assert names == ["pinpilot_parse", "pinpilot_generate", "pinpilot_verify", "pinpilot_pins"]
-    assert len(names) == 4
+    assert names == ["pinpilot_parse", "pinpilot_generate", "pinpilot_verify",
+                     "pinpilot_pins", "pinpilot_advise"]
+    assert len(names) == 5
+
+
+def test_advise_tool_returns_candidates_and_exclusions():
+    """MCP 第 5 工具：候选脚 + 排除理由都要结构化返回（WB 验收①）。"""
+    res = m.call_tool("pinpilot_advise", {"netlist_path": str(CONFLICT)})
+    sc = _check(res, "pinpilot_advise", True)
+    out = sc["result"]
+    assert out["violation_count"] >= 1
+    assert out["suggested_count"] >= 1
+    first = out["advices"][0]
+    assert first["pin"] and first["kind"]
+    assert first["candidates"] and set(first["candidates"][0]) >= {"pin", "reason"}
+    assert first["why_not"] and first["suggestion"]
+
+
+def test_advise_tool_apply_and_verify_improve():
+    """apply 出替换对照、verify 出 before/after 且违规数不增（WB 验收②）。"""
+    res = m.call_tool("pinpilot_advise",
+                      {"netlist_path": str(CONFLICT), "apply": True, "verify": True})
+    out = _check(res, "pinpilot_advise", True)["result"]
+    assert out["applied"]["changed"] >= 1
+    assert all(set(c) >= {"net", "from", "to"} for c in out["applied"]["changes"])
+    ver = out["verification"]
+    assert ver["verification_scope"] == "static_only"
+    assert ver["after"]["violation_count"] <= ver["before"]["violation_count"]
+    assert ver["fixed_count"] == max(0, ver["before"]["violation_count"]
+                                     - ver["after"]["violation_count"])
+
+
+def test_advise_tool_matches_cli_verify(capsys):
+    """MCP 结论与 CLI `advise --verify` 一致（WB 验收③）。"""
+    res = m.call_tool("pinpilot_advise", {"netlist_path": str(CONFLICT), "verify": True})
+    out = _check(res, "pinpilot_advise", True)["result"]
+
+    from pinpilot.cli import build_parser, cmd_advise
+
+    args = build_parser().parse_args(
+        ["advise", "--netlist", str(CONFLICT), "--chip", "esp32s3", "--verify"])
+    assert cmd_advise(args) == 0
+    payload, _ = json.JSONDecoder().raw_decode(capsys.readouterr().out.lstrip())
+    assert payload["violation_count"] == out["violation_count"]
+    assert payload["verification"]["before"]["violation_count"] == \
+        out["verification"]["before"]["violation_count"]
+    assert payload["verification"]["after"]["violation_count"] == \
+        out["verification"]["after"]["violation_count"]
+
+
+def test_advise_tool_rejects_bad_violations_and_missing_input():
+    res = m.call_tool("pinpilot_advise", {"netlist_path": str(CONFLICT), "violations": "x"})
+    assert _check(res, "pinpilot_advise", False)["error_code"] == "INVALID_ARGUMENT"
+    res = m.call_tool("pinpilot_advise", {})
+    assert _check(res, "pinpilot_advise", False)["error_code"] == "MISSING_INPUT"
 
 
 def test_handle_message_tools_call_structured_passthrough():

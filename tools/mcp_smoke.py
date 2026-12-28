@@ -23,6 +23,8 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 # 带主控的网表夹具（ESP32-S3 最小系统 + LED/按键）
 FIXTURE = ROOT / "tests" / "fixtures" / "esp32s3_schematic.json"
+# 带真实引脚冲突的夹具（UART 占脚与 strapping 冲突），用于第 10 步整改闭环
+CONFLICT = ROOT / "tests" / "fixtures" / "esp32s3_uart_conflict.json"
 # 真实工程经 lceda-pro 导出的 Protel2 原文（波形发生板，无 ESP32 主控，只验 .net 载入路径）
 REAL_NET = ROOT / "tests" / "fixtures" / "quickstart_netlist.protel2.net"
 
@@ -127,6 +129,19 @@ def main() -> int:
         no_mcu = _call(proc, 9, "pinpilot_parse", {"netlist_path": str(REAL_NET)})
         nm = no_mcu.get("content", [{}])[0].get("text", "")
         log(f"[9] 无主控网表（不指定 chip）→ 明确报错而非伪造结果：{nm.strip()[:60]}")
+
+        adv = _call(proc, 10, "pinpilot_advise",
+                    {"netlist_path": str(CONFLICT), "apply": True, "verify": True})
+        if adv.get("isError"):
+            log(f"[10] pinpilot_advise → 该夹具无引脚类违规，如实返回："
+                f"{adv.get('content', [{}])[0].get('text', '')[:60]}")
+        else:
+            a = json.loads(adv["content"][0]["text"])
+            ver = a.get("verification") or {}
+            log(f"[10] pinpilot_advise → chip={a['chip']} 违规 {a['violation_count']} 条 / "
+                f"给出候选 {a['suggested_count']} 条；修正对照 {a.get('applied', {}).get('changed', 0)} 处；"
+                f"静态复验 {ver.get('before', {}).get('violation_count', '-')} → "
+                f"{ver.get('after', {}).get('violation_count', '-')}（仅静态）")
     finally:
         proc.stdin.close()
         proc.wait(timeout=10)

@@ -4,13 +4,14 @@
     PinPilot 的能力（网表→引脚表→生成→验证）原来是 CLI + 本地控制台两套入口，
     别的 AI 客户端（Claude Desktop / Cursor / 各类 Agent 宿主）想用只能自己拼命令行。
     MCP 是这类宿主通用的工具接入协议，走 stdio 传换行分隔的 JSON-RPC 2.0，
-    不依赖任何第三方包：宿主拉起 ``python -m pinpilot.mcp_server`` 就能看到四个工具。
+    不依赖任何第三方包：宿主拉起 ``python -m pinpilot.mcp_server`` 就能看到五个工具。
 
 暴露的工具：
     pinpilot_parse     网表 / EDA 工程 → 芯片识别 + 引脚复用表 + 手册审计问题
     pinpilot_generate  引脚复用表 → 外设固件代码（指定厂商模型）
     pinpilot_verify    固件代码 → 静态校验（可选真实编译），返回逐条问题
     pinpilot_pins      芯片手册检索：查单脚能力 / 按需求找脚
+    pinpilot_advise    引脚冲突整改：候选替代脚 + 排除理由 + 可选修正副本与静态复验
 
 用法（在宿主里配置）::
 
@@ -98,6 +99,29 @@ _TOOLS: List[Dict[str, Any]] = [
                 "chip": {"type": "string", "description": "芯片型号；留空列出已收录芯片"},
                 "pin": {"type": "string", "description": "查单脚，如 GPIO43"},
                 "need": {"type": "string", "description": "按能力找脚：adc / adc1 / adc2 / dac / touch / input_only"},
+            },
+        },
+    },
+    {
+        "name": "pinpilot_advise",
+        "description": (
+            "引脚冲突整改（不只是报错）：对每条引脚类违规给出最多 3 个候选替代脚与排除理由，"
+            "给出可执行整改方案。apply=true 时返回修正后的引脚替换对照（不改原文件）；"
+            "verify=true 时附静态复验 before/after（仅静态，未编译未上板）。"
+        ),
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "netlist_path": {"type": "string", "description": "网表文件路径（.net 或 .json）"},
+                "project_path": {"type": "string", "description": "嘉立创 EDA 工程路径，与 netlist_path 二选一"},
+                "chip": {"type": "string", "description": "芯片型号；留空自动识别"},
+                "violations": {
+                    "type": "array",
+                    "description": "可选：外部静态检查给出的违规列表（缺省则用内置静态复验收敛违规）",
+                    "items": {"type": "object"},
+                },
+                "apply": {"type": "boolean", "description": "是否返回修正副本的引脚替换对照，默认 false"},
+                "verify": {"type": "boolean", "description": "是否附静态复验 before/after，默认 false"},
             },
         },
     },
@@ -222,11 +246,56 @@ def tool_pins(args: Dict[str, Any]) -> Dict[str, Any]:
     return {"chip": chip, "describe": datasheet.describe(chip)}
 
 
+def _load_raw(netlist_path: str, project_path: str) -> Dict[str, Any]:
+    """取原始网表对象（advise / apply_advice 需要 nets 结构，不能只给解析后的 pinmux）。"""
+    from .eda_bridge import EDABridge, EDABridgeError
+
+    if not netlist_path and not project_path:
+        raise ToolError("需要 netlist_path 或 project_path", "MISSING_INPUT")
+    bridge = EDABridge()
+    try:
+        return (bridge.load_netlist(netlist_path) if netlist_path
+                else bridge.export_netlist(project_path))
+    except (OSError, EDABridgeError) as exc:
+        raise ToolError(f"读网表失败：{exc}", "NETLIST_READ_FAILED") from exc
+
+
+def tool_advise(args: Dict[str, Any]) -> Dict[str, Any]:
+    from . import advisor
+
+    nl = _load_raw(args.get("netlist_path", ""), args.get("project_path", ""))
+    violations = args.get("violations")
+    if violations is not None and not isinstance(violations, list):
+        raise ToolError("violations 需要是数组", "INVALID_ARGUMENT")
+    result = advisor.advise(nl, args.get("chip") or None, violations=violations)
+    out: Dict[str, Any] = {
+        "chip": result["chip"],
+        "violation_count": result["violation_count"],
+        "suggested_count": result["suggested_count"],
+        "advices": result["advices"],
+    }
+    if args.get("apply"):
+        fixed = advisor.apply_advice(nl, result["advices"])
+        before = advisor._pinmux_of(nl, result["chip"])
+        after = advisor._pinmux_of(fixed, result["chip"])
+        changes = []
+        for a, b in zip(before, after):
+            if a.get("chip_pin") != b.get("chip_pin"):
+                changes.append({"net": a.get("net") or "", "from": a.get("chip_pin") or "",
+                                "to": b.get("chip_pin") or ""})
+        out["applied"] = {"changed": len(changes), "changes": changes,
+                          "note": "只返回对照，未写回原网表文件"}
+    if args.get("verify"):
+        out["verification"] = advisor.verify_advice(nl, args.get("chip") or None)
+    return out
+
+
 _HANDLERS = {
     "pinpilot_parse": tool_parse,
     "pinpilot_generate": tool_generate,
     "pinpilot_verify": tool_verify,
     "pinpilot_pins": tool_pins,
+    "pinpilot_advise": tool_advise,
 }
 
 

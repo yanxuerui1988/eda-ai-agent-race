@@ -27,11 +27,12 @@ def test_initialize_handshake():
     assert "tools" in reply["result"]["capabilities"]
 
 
-def test_tools_list_has_four_tools():
+def test_tools_list_has_five_tools():
     reply = handle_message({"jsonrpc": "2.0", "id": 2, "method": "tools/list"})
     tools = reply["result"]["tools"]
     names = {t["name"] for t in tools}
-    assert names == {"pinpilot_parse", "pinpilot_generate", "pinpilot_verify", "pinpilot_pins"}
+    assert names == {"pinpilot_parse", "pinpilot_generate", "pinpilot_verify",
+                     "pinpilot_pins", "pinpilot_advise"}
     for t in tools:
         assert t["description"] and isinstance(t["inputSchema"], dict)
 

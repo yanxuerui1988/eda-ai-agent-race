@@ -37,7 +37,7 @@ def test_reproduce_matches_frozen_numbers():
     assert got["equiv_static"] == "11/15" and got["goal_pins"] == "3/10"
     assert got["compile_case1"] == "4/5" and got["compile_case2"] == "4/5"
     assert got["compile_case3"] == "4/5" and got["compile_total"] == "12/15"
-    assert got["mcp_steps"] == "9" and got["mcp_tools"] == "4"
+    assert got["mcp_steps"] == "10" and got["mcp_tools"] == "5"
     assert got["guard"] == "3/3" and got["materials"] == "13/13"
     assert "只读派生" in s["note"] and "不新增结论" in s["note"]
 

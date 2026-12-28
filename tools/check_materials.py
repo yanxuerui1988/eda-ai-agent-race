@@ -17,7 +17,7 @@
     4. rules_doc                 docs/规则库.md 与 pinpilot/rules.py 渲染结果一致、条数口径一致
     5. no_secret_like            工作树里不得出现明文令牌（判定复用 tools/check_secrets.py）
     6. readme_numbering          README「评审 3 分钟路径」编号连续不重复
-    7. guard_mcp_evidence        guard_evidence.txt 3/3、mcp_smoke.txt 9 步 / 4 工具 与文档口径一致
+    7. guard_mcp_evidence        guard_evidence.txt 3/3、mcp_smoke.txt 10 步 / 5 工具 与文档口径一致
     8. locked_numbers            只读断言冻结口径（34/11-15/3-10/12-15/9-4/3-3）未漂移
 """
 from __future__ import annotations
@@ -263,18 +263,18 @@ def check_guard_mcp_evidence() -> list:
     return [
         {"name": "guard_evidence", "ok": "3/3 符合预期" in guard,
          "detail": "docs/guard_evidence.txt 结论 3/3 符合预期"},
-        {"name": "mcp_smoke", "ok": len(steps) == 9 and bool(tools) and tools.group(1) == "4",
+        {"name": "mcp_smoke", "ok": len(steps) == 10 and bool(tools) and tools.group(1) == "5",
          "detail": f"mcp_smoke.txt 记录步骤 {len(steps)} 个、tools/list 工具数 {tools.group(1) if tools else '?'}"},
     ]
 
 
-# 冻结口径：只许核对，不许上调（11/15、3/10、12/15、34、9/4、3/3）
+# 冻结口径：只许核对，不许上调（11/15、3/10、12/15、34、10/5、3/3）
 LOCKED_PHRASES = (
     "规则 34 条（error 19 阻断 / warn 15 提示）",
     "现行静态复评 11/15",
     "目标脚 3/10",
     "编译 case1/case2/case3 各 4/5（合计 12/15）",
-    "MCP 9 步 / 4 工具",
+    "MCP 10 步 / 5 工具",
     "guard 3/3",
 )
 
