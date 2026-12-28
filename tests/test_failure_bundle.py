@@ -493,3 +493,21 @@ def test_matrix_snapshot_is_fresh():
                        env={**os.environ, "PINPILOT_MOCK": "1"})
     assert p.returncode == 0, p.stdout + p.stderr
     assert "PASS" in p.stdout
+
+def test_matrix_unverified_reason_enum():
+    """unverified 行必须给出枚举原因；有代码但失败在 serial 的不能算 no_code_binding。"""
+    from pinpilot import casepack_matrix
+
+    m = casepack_matrix.build_matrix(root=REPO)
+    rows = {r["case_id"]: r for r in m["rows"]}
+    allowed = {"no_code_binding", "failed_stage_non_static", "env_missing", ""}
+    for r in m["rows"]:
+        assert (r.get("unverified_reason") or "").split("（")[0] in allowed
+    assert rows["case2_hil_esp12f_siliconflow"]["unverified_reason"].startswith("failed_stage_non_static")
+    assert rows["case3_hil_esp01_moonshot"]["unverified_reason"].startswith("failed_stage_non_static")
+    assert rows["case2_hil"]["unverified_reason"].startswith("no_code_binding")
+    assert rows["case3_hil_esp01_zhipu"]["unverified_reason"] == ""
+    total = sum((m.get("unverified_reasons") or {}).values())
+    assert total == m["counts"]["unverified"]
+    md = casepack_matrix.matrix_markdown(m)
+    assert "未复算原因" in md and "unverified_reason" not in md

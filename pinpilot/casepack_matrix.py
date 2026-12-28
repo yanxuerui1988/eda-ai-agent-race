@@ -18,14 +18,32 @@ from . import casepack, replay
 VERDICTS = ("PASS", "STATIC_ONLY_MATCH", "mismatch", "rulepack_mismatch", "unverified")
 
 TABLE_HEADER = (
-    "| 样本 id | 证据 | 芯片 | 厂商 | 预期失败阶段 | 预期规则 | 可复现范围 | 重放判定 | 判定说明 |\n"
-    "| --- | --- | --- | --- | --- | --- | --- | --- | --- |"
+    "| 样本 id | 证据 | 芯片 | 厂商 | 预期失败阶段 | 预期规则 | 可复现范围 | 重放判定 | 未复算原因 | 判定说明 |\n"
+    "| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |"
 )
+
+# 未复算原因：让评委一眼看出"为什么这行不能算"，而不是笼统一个 unverified。
+REASON_NO_CODE = "no_code_binding（失败报告未绑定生成代码）"
+REASON_STAGE = "failed_stage_non_static（预期失败点不在静态阶段）"
+REASON_ENV = "env_missing（缺可重放环境）"
+REASONS = (REASON_NO_CODE, REASON_STAGE, REASON_ENV)
 
 # 可复现范围：这张表只说明"离线能复算什么"，不等于任何形式的通过。
 SCOPE_STATIC = "static_only（仅静态可复算）"
 SCOPE_BOARD = "needs_board（需板端/编译，本表不复算）"
 SCOPE_NONE = "unverified（缺证据，无法复算）"
+
+
+def _reason(bundle: Dict[str, Any], verdict: str) -> str:
+    if verdict != "unverified":
+        return ""
+    code = bundle.get("code") or {}
+    if not code.get("available"):
+        return REASON_NO_CODE
+    stage = (bundle.get("expected") or {}).get("failing_stage") or bundle.get("failing_stage") or ""
+    if stage and stage != "static":
+        return REASON_STAGE
+    return REASON_ENV
 
 
 def _scope(row: Dict[str, Any]) -> str:
@@ -55,6 +73,7 @@ def build_matrix(root: Optional[str] = None) -> Dict[str, Any]:
         expect = bundle.get("expected") or {}
         stages = actual.get("stages") or []
         rows.append({
+            "unverified_reason": _reason(bundle, ver.get("verdict") or "unverified"),
             "case_id": cid,
             "kind": bundle.get("kind") or meta.get("kind") or "",
             "chip": bundle.get("chip") or meta.get("chip") or "",
@@ -69,6 +88,11 @@ def build_matrix(root: Optional[str] = None) -> Dict[str, Any]:
         })
     for row in rows:
         row["scope"] = _scope(row)
+    reasons: Dict[str, int] = {}
+    for row in rows:
+        key = (row.get("unverified_reason") or "").split("（")[0]
+        if key:
+            reasons[key] = reasons.get(key, 0) + 1
     counts: Dict[str, int] = {v: 0 for v in VERDICTS}
     for row in rows:
         counts[row["verdict"]] = counts.get(row["verdict"], 0) + 1
@@ -76,6 +100,7 @@ def build_matrix(root: Optional[str] = None) -> Dict[str, Any]:
         "schema_version": casepack.SCHEMA_VERSION,
         "total": len(rows),
         "counts": counts,
+        "unverified_reasons": reasons,
         "rows": rows,
         "note": ("**本表不是通过清单**：`重放判定` 列只在静态范围内成立，"
                  "任何一行都不代表该样本全链通过；请以 `可复现范围` 列判断离线能核到哪一步。"
@@ -90,10 +115,15 @@ def matrix_markdown(matrix: Dict[str, Any]) -> str:
     rows = matrix.get("rows") or []
     counts = matrix.get("counts") or {}
     dist = "、".join("{} {}".format(k, v) for k, v in counts.items() if v) or "-"
+    reasons = "、".join("{} {}".format(k, v) for k, v in (matrix.get("unverified_reasons") or {}).items()) or "-"
     lines = [
         "# PinPilot 失败样本判定矩阵",
         "",
         "样本数 **{}**；判定分布：{}".format(matrix.get("total", len(rows)), dist),
+        "",
+        "未复算原因分布：{}（`no_code_binding` = 失败报告未绑定生成代码；"
+        "`failed_stage_non_static` = 预期失败点在 compile/板端/serial，静态重放原理上核不到；"
+        "`env_missing` = 缺可重放环境）。".format(reasons),
         "",
         "> 表头释义：`STATIC_ONLY_MATCH` = **静态范围一致（非全链通过）**；"
         "`unverified` = 未能复算；本表不提供任何“通过”结论。",
@@ -103,11 +133,12 @@ def matrix_markdown(matrix: Dict[str, Any]) -> str:
         TABLE_HEADER,
     ]
     for row in rows:
-        lines.append("| {} | {} | {} | {} | {} | {} | {} | {} | {} |".format(
+        lines.append("| {} | {} | {} | {} | {} | {} | {} | {} | {} | {} |".format(
             _cell(row["case_id"]), _cell(row["kind"]), _cell(row["chip"]),
             _cell(row["provider"]), _cell(row["expected_stage"]),
             _cell("、".join(row["rule_ids"])), _cell(row.get("scope")),
-            _cell(row["verdict"]), _cell(row["note"])))
+            _cell(row["verdict"]), _cell(row.get("unverified_reason")),
+            _cell(row["note"])))
     lines.append("")
     lines.append("（本文件由 `python -m pinpilot.cli reproduce --matrix --matrix-out "
                  "docs/casepack_matrix.md` 生成，请勿手改；`tools/check_casepack_matrix.py` "
@@ -119,7 +150,7 @@ def matrix_markdown(matrix: Dict[str, Any]) -> str:
 def matrix_lines(matrix: Dict[str, Any]) -> List[str]:
     out = ["失败样本判定矩阵：{} 个样本".format(matrix.get("total", 0))]
     for row in matrix.get("rows") or []:
-        out.append("  - {:26s} {:18s} 范围 {:<26s} 预期 {} 规则 {}".format(
+        out.append("  - {:26s} {:18s} 原因 {:<34s} 预期 {} 规则 {}".format(
             row["case_id"], row["verdict"], row.get("scope") or "-",
             row.get("expected_stage") or "-", "、".join(row["rule_ids"]) or "-"))
     return out
