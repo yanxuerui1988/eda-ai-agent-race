@@ -1,0 +1,238 @@
+{
+  "schema_version": "1",
+  "cases": {
+    "case2_hil": {
+      "source": "docs/report_case2_hil.json",
+      "source_sha256": "e5b17ca00f6c3e7527eec50285501d12a9fe968f197c85daeebd75f89bc005c4",
+      "kind": "hil_report",
+      "chip": "esp8266",
+      "provider": "",
+      "ok": true,
+      "failing_stage": "",
+      "expected_stage": "",
+      "code": "",
+      "code_sha256": "",
+      "netlist": "tests/fixtures/case2_esp8266_eprj3.json",
+      "netlist_sha256": "668f8f5875455e280ba11f8ab4472df8446a3b357c284e1117b9a587f37ee486",
+      "rule_ids": [
+        "N07",
+        "X01"
+      ]
+    },
+    "case2_hil_esp01": {
+      "source": "docs/report_case2_hil_esp01.json",
+      "source_sha256": "73a59de53c94307c214d30604e41370753f7919601918d83c08d184f83c1f4c5",
+      "kind": "hil_report",
+      "chip": "esp01",
+      "provider": "",
+      "ok": false,
+      "failing_stage": "static",
+      "expected_stage": "static",
+      "code": "",
+      "code_sha256": "",
+      "netlist": "tests/fixtures/case2_esp8266_eprj3.json",
+      "netlist_sha256": "668f8f5875455e280ba11f8ab4472df8446a3b357c284e1117b9a587f37ee486",
+      "rule_ids": [
+        "N07",
+        "N08",
+        "X01"
+      ]
+    },
+    "case2_hil_esp12f": {
+      "source": "docs/report_case2_hil_esp12f.json",
+      "source_sha256": "018b0c269f308d87f0c85be0a0ae7a31c1af0cc0001852e3c5ff5cab76f84975",
+      "kind": "hil_report",
+      "chip": "esp8266",
+      "provider": "",
+      "ok": true,
+      "failing_stage": "",
+      "expected_stage": "",
+      "code": "",
+      "code_sha256": "",
+      "netlist": "tests/fixtures/case2_esp8266_eprj3.json",
+      "netlist_sha256": "668f8f5875455e280ba11f8ab4472df8446a3b357c284e1117b9a587f37ee486",
+      "rule_ids": [
+        "N07",
+        "X01"
+      ]
+    },
+    "case2_hil_esp12f_moonshot": {
+      "source": "docs/report_case2_hil_esp12f_moonshot.json",
+      "source_sha256": "f5ba2d94e38441c941eb2456d09601a374a22a0caf37be5b223090030b0b8d22",
+      "kind": "hil_report",
+      "chip": "esp8266",
+      "provider": "moonshot",
+      "ok": true,
+      "failing_stage": "",
+      "expected_stage": "",
+      "code": "generated_case2_moonshot.ino",
+      "code_sha256": "54eafb00668ccb1613d36068b7463d837d2ed94f8f03f9d63692cfad7e629f2f",
+      "netlist": "tests/fixtures/case2_esp8266_eprj3.json",
+      "netlist_sha256": "668f8f5875455e280ba11f8ab4472df8446a3b357c284e1117b9a587f37ee486",
+      "rule_ids": [
+        "N07",
+        "X01"
+      ]
+    },
+    "case2_hil_esp12f_qwen": {
+      "source": "docs/report_case2_hil_esp12f_qwen.json",
+      "source_sha256": "7d3a7b4a7419c6b638ebfc5b5201eaaaf9822dd9e41f7b11a94547ee8c94a81c",
+      "kind": "hil_report",
+      "chip": "esp8266",
+      "provider": "qwen",
+      "ok": true,
+      "failing_stage": "",
+      "expected_stage": "",
+      "code": "generated_case2_qwen.ino",
+      "code_sha256": "d066b587daae6d3116292e80baed071fae9efb5cd21a9c8a53d8835997aa6548",
+      "netlist": "tests/fixtures/case2_esp8266_eprj3.json",
+      "netlist_sha256": "668f8f5875455e280ba11f8ab4472df8446a3b357c284e1117b9a587f37ee486",
+      "rule_ids": [
+        "N07",
+        "X01"
+      ]
+    },
+    "case2_hil_esp12f_siliconflow": {
+      "source": "docs/report_case2_hil_esp12f_siliconflow.json",
+      "source_sha256": "e7762c30271688009f03ddd4b2f302fe0f4dac3f892f1799cfe1d91eb48dcfc3",
+      "kind": "hil_report",
+      "chip": "esp8266",
+      "provider": "siliconflow",
+      "ok": false,
+      "failing_stage": "serial",
+      "expected_stage": "serial",
+      "code": "generated_case2_siliconflow.ino",
+      "code_sha256": "3094b7fc03252c186e845e3c5420276e7589c8e2818de4def2d2e3ec7fe9c739",
+      "netlist": "tests/fixtures/case2_esp8266_eprj3.json",
+      "netlist_sha256": "668f8f5875455e280ba11f8ab4472df8446a3b357c284e1117b9a587f37ee486",
+      "rule_ids": [
+        "C09",
+        "N07",
+        "X01"
+      ]
+    },
+    "case3_at_real": {
+      "source": "docs/report_case3_at_real.json",
+      "source_sha256": "11afd38b1fe0d099f89386ec376c54fd5f95685ba84dee000cc75ee5d4f1ed5a",
+      "kind": "hil_report",
+      "chip": "esp01",
+      "provider": "",
+      "ok": true,
+      "failing_stage": "",
+      "expected_stage": "",
+      "code": "",
+      "code_sha256": "",
+      "netlist": "tests/fixtures/esp01_schematic.json",
+      "netlist_sha256": "46b7383dbdace16a4bccc58595aa54f4267c795fe3bb55ffe648affbd19769cf",
+      "rule_ids": []
+    },
+    "case3_at_real_mcu_esp32": {
+      "source": "docs/report_case3_at_real_mcu_esp32.json",
+      "source_sha256": "9db381a143e8376c1c66359e4aa8c927596d083e06c319252334d50cf4a7cdb2",
+      "kind": "hil_report",
+      "chip": "esp01",
+      "provider": "",
+      "ok": true,
+      "failing_stage": "",
+      "expected_stage": "",
+      "code": "",
+      "code_sha256": "",
+      "netlist": "tests/fixtures/esp01_schematic.json",
+      "netlist_sha256": "46b7383dbdace16a4bccc58595aa54f4267c795fe3bb55ffe648affbd19769cf",
+      "rule_ids": []
+    },
+    "case3_hil_esp01": {
+      "source": "docs/report_case3_hil_esp01.json",
+      "source_sha256": "66dfa05dc5785c078fb9f98354d9f12dfaac579b30fd5f3c608d3f298d0d93d4",
+      "kind": "hil_report",
+      "chip": "esp01",
+      "provider": "",
+      "ok": true,
+      "failing_stage": "",
+      "expected_stage": "",
+      "code": "",
+      "code_sha256": "",
+      "netlist": "tests/fixtures/esp01_schematic.json",
+      "netlist_sha256": "46b7383dbdace16a4bccc58595aa54f4267c795fe3bb55ffe648affbd19769cf",
+      "rule_ids": [
+        "N07",
+        "N08"
+      ]
+    },
+    "case3_hil_esp01_moonshot": {
+      "source": "docs/report_case3_hil_esp01_moonshot.json",
+      "source_sha256": "1ab1fc2780314c776a4fd0d806cb0a24b9498c23182aa8163555e0a20afd95f1",
+      "kind": "hil_report",
+      "chip": "esp01",
+      "provider": "moonshot",
+      "ok": false,
+      "failing_stage": "serial",
+      "expected_stage": "serial",
+      "code": "generated_case3_moonshot.ino",
+      "code_sha256": "035b9444c607a45e20ed0be01f4330a26f2abf86afce30c7f9ccf5eef6f02c11",
+      "netlist": "tests/fixtures/esp01_schematic.json",
+      "netlist_sha256": "46b7383dbdace16a4bccc58595aa54f4267c795fe3bb55ffe648affbd19769cf",
+      "rule_ids": [
+        "N07",
+        "N08"
+      ]
+    },
+    "case3_hil_esp01_qwen": {
+      "source": "docs/report_case3_hil_esp01_qwen.json",
+      "source_sha256": "d6de1966cec7f4d2d2ef7dc2dea2486b0ce611c8dfd0d48fa1f6d2843bffda51",
+      "kind": "hil_report",
+      "chip": "esp01",
+      "provider": "qwen",
+      "ok": false,
+      "failing_stage": "static",
+      "expected_stage": "static",
+      "code": "generated_case3_qwen.ino",
+      "code_sha256": "026a6313e9d110cd179733a603a560ceac0dba1a00cac5f7243061e797a36a50",
+      "netlist": "tests/fixtures/esp01_schematic.json",
+      "netlist_sha256": "46b7383dbdace16a4bccc58595aa54f4267c795fe3bb55ffe648affbd19769cf",
+      "rule_ids": [
+        "N07",
+        "N08"
+      ]
+    },
+    "case3_hil_esp01_siliconflow": {
+      "source": "docs/report_case3_hil_esp01_siliconflow.json",
+      "source_sha256": "f451ac8671f162c1ac225f8eb2c11c4691426ae2bfba920be4be889e6c3054e9",
+      "kind": "hil_report",
+      "chip": "esp01",
+      "provider": "siliconflow",
+      "ok": true,
+      "failing_stage": "",
+      "expected_stage": "",
+      "code": "generated_case3_siliconflow.ino",
+      "code_sha256": "2d4c9b5019187ed81a964312a1e862ff52f4125ffae5f6d5cff17d2171047dc6",
+      "netlist": "tests/fixtures/esp01_schematic.json",
+      "netlist_sha256": "46b7383dbdace16a4bccc58595aa54f4267c795fe3bb55ffe648affbd19769cf",
+      "rule_ids": [
+        "C10",
+        "N07",
+        "N08"
+      ]
+    },
+    "case3_hil_esp01_zhipu": {
+      "source": "docs/report_case3_hil_esp01_zhipu.json",
+      "source_sha256": "e27f52a90c727a2cede2e19c1beed3ddadd466fdaca5648a8dd77c1dcb8a3129",
+      "kind": "hil_report",
+      "chip": "esp01",
+      "provider": "zhipu",
+      "ok": false,
+      "failing_stage": "static",
+      "expected_stage": "static",
+      "code": "generated_case3_zhipu.ino",
+      "code_sha256": "ec23a1ce5543b61ba9b3c7fa7bc174a6b9c681efc99f3e06190e6ded7f418b93",
+      "netlist": "tests/fixtures/esp01_schematic.json",
+      "netlist_sha256": "46b7383dbdace16a4bccc58595aa54f4267c795fe3bb55ffe648affbd19769cf",
+      "rule_ids": [
+        "C10",
+        "N07",
+        "N08"
+      ]
+    }
+  },
+  "note": "id → 证据文件 + sha256 + 预期失败阶段；由 reproduce --manifest --write 生成"
+}

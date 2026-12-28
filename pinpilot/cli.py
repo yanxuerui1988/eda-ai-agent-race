@@ -464,6 +464,25 @@ def cmd_reproduce(args) -> int:
     """主口径一键复现：只读派生全部冻结口径并逐项 PASS/FAIL（缺证据即 FAIL）。"""
     from . import reproduce
 
+    if getattr(args, "manifest", False):
+        from . import casepack
+        root = getattr(args, "root", "") or None
+        if getattr(args, "write", False):
+            res = casepack.write_manifest(root)
+            print(f"[PinPilot] 已写出显式索引 {os.path.basename(res['path'])}（{res['count']} 个样本）")
+        mani = casepack.load_manifest(root)
+        cases = mani.get("cases") or {}
+        if getattr(args, "json", False):
+            print(json.dumps(mani, ensure_ascii=False, indent=2))
+        else:
+            print(f"[PinPilot] 失败样本显式索引（{len(cases)} 个，schema {mani.get('schema_version')}）")
+            for cid in sorted(cases):
+                c = cases[cid]
+                print("  - {:24s} {} @{} 规则 {}".format(
+                    cid, c.get("expected_stage") or "-", c.get("chip") or "-",
+                    "、".join(c.get("rule_ids") or []) or "-"))
+        return 0
+
     if getattr(args, "case", ""):
         from . import casepack
         root = getattr(args, "root", "") or None
@@ -487,6 +506,24 @@ def cmd_reproduce(args) -> int:
                 print("  已写出：" + "、".join(os.path.basename(w) for w in written))
         if bundle.get("status") != "ok":
             return 1
+        check = getattr(args, "check", "")
+        if check:
+            path = check if os.path.isabs(check) else os.path.join(root or ".",
+                                                                   check)
+            try:
+                with open(path, encoding="utf-8") as fh:
+                    actual = json.load(fh)
+            except OSError as exc:
+                print(f"[PinPilot] 读不到重放结果：{exc}", file=sys.stderr)
+                return 2
+            res = casepack.verify_replay(bundle, actual)
+            if getattr(args, "json", False):
+                print(json.dumps(res, ensure_ascii=False, indent=2))
+            else:
+                print(f"[PinPilot] 重放对比：{res['verdict']}（{res['note']}）")
+                for d in res.get("diffs") or []:
+                    print("  - " + d)
+            return 0 if res["verdict"] == "PASS" else 1
         return 0
 
     summary = reproduce.build_summary(root=getattr(args, "root", "") or None)
@@ -755,6 +792,12 @@ def build_parser() -> argparse.ArgumentParser:
                          help="配合 --case：只声明静态/编译可重放部分（板端阶段仍标需硬件）")
     sp_rep2.add_argument("--out", default="",
                          help="配合 --case：把包裹写到目录（case.json / netlist.json / code.ino / REPLAY.md）")
+    sp_rep2.add_argument("--manifest", action="store_true",
+                         help="打印显式索引（id → 证据 + sha256 + 预期失败阶段）")
+    sp_rep2.add_argument("--write", action="store_true",
+                         help="配合 --manifest：重写 pinpilot/casepack_manifest.json")
+    sp_rep2.add_argument("--check", default="",
+                         help="配合 --case：拿一次重放结果 JSON 实算对比（PASS/mismatch/rulepack_mismatch/unverified）")
     sp_rep2.set_defaults(func=cmd_reproduce)
 
     sp_rp = sub.add_parser("rulepack", help="规则包版本化：version / diff / --archive 存档绑定")

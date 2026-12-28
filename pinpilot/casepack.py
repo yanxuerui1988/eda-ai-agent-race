@@ -94,6 +94,18 @@ def resolve_case(case_id: str, root: Optional[str] = None) -> Dict[str, Any]:
         return {"status": "not_found", "kind": "", "path": "",
                 "candidates": [], "note": "缺少 case id"}
 
+    # manifest 显式索引优先：id → 固定证据文件，避免关键词歧义
+    mani = load_manifest(root)
+    entry = (mani.get("cases") or {}).get(cid) if isinstance(mani.get("cases"), dict) else None
+    if entry:
+        p = entry.get("source") or ""
+        p = p if os.path.isabs(p) else os.path.join(root, p)
+        if os.path.isfile(p):
+            return {"status": "ok", "kind": entry.get("kind") or "hil_report", "path": p,
+                    "candidates": [], "note": "命中 manifest 显式索引"}
+        return {"status": "not_found", "kind": "", "path": "", "candidates": [],
+                "note": f"manifest 里的证据文件不存在：{entry.get('source')}"}
+
     # 直接给报告路径
     if cid.lower().endswith(".json"):
         direct = cid if os.path.isabs(cid) else os.path.join(root, cid)
@@ -658,3 +670,116 @@ def bundle_lines(bundle: Dict[str, Any]) -> List[str]:
         bd.get("verification_scope") or "-"))
     out.append(bundle["note"])
     return out
+
+MANIFEST_REL = "pinpilot/casepack_manifest.json"
+MANIFEST_SCHEMA = "1"
+
+
+def load_manifest(root: Optional[str] = None) -> Dict[str, Any]:
+    """读显式索引；没有就返回空表（关键词兜底仍可用）。"""
+    root = root or REPO_ROOT
+    path = os.path.join(root, MANIFEST_REL)
+    if not os.path.isfile(path):
+        return {"schema_version": MANIFEST_SCHEMA, "cases": {}, "exists": False}
+    data = _read_json(path)
+    if not isinstance(data, dict):
+        return {"schema_version": MANIFEST_SCHEMA, "cases": {}, "exists": False}
+    data.setdefault("cases", {})
+    data["exists"] = True
+    return data
+
+
+def build_manifest(root: Optional[str] = None) -> Dict[str, Any]:
+    """扫描既有失败证据生成显式索引（只读派生，不含时间戳以便稳定复跑）。"""
+    root = root or REPO_ROOT
+    docs = os.path.join(root, "docs")
+    cases: Dict[str, Any] = {}
+    paths: List[str] = []
+    if os.path.isdir(docs):
+        for name in sorted(os.listdir(docs)):
+            if name.startswith("report_case") and name.endswith(".json"):
+                paths.append(os.path.join(docs, name))
+    for p in paths:
+        b = build_bundle(p, root=root)
+        if b.get("status") != "ok":
+            continue
+        cid = os.path.splitext(os.path.basename(p))[0].replace("report_", "", 1)
+        if cid in cases:  # 同 id 取更"不利"的一份（FAIL 优先）
+            if cases[cid].get("ok") is False:
+                continue
+        bind = b.get("bindings") or {}
+        cases[cid] = {
+            "source": b["source"]["path"],
+            "source_sha256": b["source"]["sha256"],
+            "kind": b["kind"],
+            "chip": b["chip"],
+            "provider": b.get("provider") or "",
+            "ok": b["ok"],
+            "failing_stage": b["failing_stage"],
+            "expected_stage": b["failing_stage"],
+            "code": b["code"].get("path") or "",
+            "code_sha256": bind.get("code_sha256") or "",
+            "netlist": b["netlist"].get("source_rel") or "",
+            "netlist_sha256": bind.get("netlist_sha256") or "",
+            "rule_ids": (b.get("diagnostics") or {}).get("rule_ids") or [],
+        }
+    return {"schema_version": MANIFEST_SCHEMA, "cases": cases,
+            "note": "id → 证据文件 + sha256 + 预期失败阶段；由 reproduce --manifest --write 生成"}
+
+
+def write_manifest(root: Optional[str] = None) -> Dict[str, Any]:
+    root = root or REPO_ROOT
+    mani = build_manifest(root)
+    path = os.path.join(root, MANIFEST_REL)
+    with open(path, "w", encoding="utf-8", newline="\n") as fh:
+        json.dump(mani, fh, ensure_ascii=False, indent=2)
+        fh.write("\n")
+    return {"path": path, "count": len(mani["cases"])}
+
+
+def verify_replay(bundle: Dict[str, Any], actual: Dict[str, Any]) -> Dict[str, Any]:
+    """把一次真实重放结果与复现包的预期对比：PASS / mismatch / rulepack_mismatch / unverified。"""
+    if not isinstance(bundle, dict) or bundle.get("status") != "ok":
+        return {"verdict": "unverified", "diffs": [], "note": "复现包本身未就绪"}
+    if not isinstance(actual, dict):
+        return {"verdict": "unverified", "diffs": [], "note": "缺少重放结果"}
+    bind = bundle.get("bindings") or {}
+    diffs: List[str] = []
+    if not bind.get("rulepack_hash") or not bind.get("code_sha256"):
+        return {"verdict": "unverified", "diffs": [],
+                "note": "复现包缺重放绑定，无法判定一致性"}
+    rp = str(actual.get("rulepack_hash") or "")
+    if rp and rp != bind["rulepack_hash"]:
+        return {"verdict": "rulepack_mismatch", "diffs": [f"rulepack {rp[:12]} != {bind['rulepack_hash'][:12]}"],
+                "note": "规则包版本不同，两次结论不可比"}
+    for key in ("code_sha256", "netlist_sha256"):
+        got = str(actual.get(key) or "")
+        want = str(bind.get(key) or "")
+        if want and got and got != want:
+            diffs.append(f"{key} {got[:12]} != {want[:12]}")
+    if diffs:
+        return {"verdict": "mismatch", "diffs": diffs, "note": "代码/网表与复现包不一致，不是同一份样本"}
+    raw = actual.get("stages")
+    if not isinstance(raw, list) or not raw:
+        return {"verdict": "unverified", "diffs": [], "note": "重放结果里没有阶段记录"}
+    got_stages = {st["stage"]: st for st in _norm_stages(raw)}
+    want_stages = {st["stage"]: st for st in bundle.get("stages") or []}
+    missing = [k for k in want_stages if k not in got_stages]
+    if missing:
+        return {"verdict": "unverified", "diffs": [f"缺阶段 {','.join(missing)}"],
+                "note": "阶段不全，不能判一致性"}
+    for name, want in want_stages.items():
+        got = got_stages[name]
+        if bool(got["ok"]) != bool(want["ok"]):
+            diffs.append(f"{name}: ok {got['ok']} != {want['ok']}")
+        if bool(got["skipped"]) != bool(want["skipped"]):
+            diffs.append(f"{name}: skipped {got['skipped']} != {want['skipped']}")
+    got_rules = set(_rule_ids([got_stages[k] for k in got_stages]))
+    want_rules = set((bundle.get("diagnostics") or {}).get("rule_ids") or [])
+    if want_rules and not want_rules.issubset(got_rules):
+        diffs.append("规则编号缺失：" + ",".join(sorted(want_rules - got_rules)))
+    if diffs:
+        return {"verdict": "mismatch", "diffs": diffs, "note": "阶段/规则与预期不一致"}
+    return {"verdict": "PASS", "diffs": [],
+            "note": "阶段 ok/skip 与规则编号集合全部匹配（scope: {}）".format(
+                bind.get("verification_scope") or "-")}

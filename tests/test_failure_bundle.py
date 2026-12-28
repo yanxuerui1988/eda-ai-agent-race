@@ -175,3 +175,54 @@ def test_cli_case_json_contract(tmp_path):
     assert data["schema_version"] == "1" and data["status"] == "ok"
     assert data["expected"]["failing_stage"] == "serial"
     assert data["source"]["sha256"]
+
+def _actual_from(bundle, **over):
+    stages = []
+    for st in bundle["stages"]:
+        stages.append({"stage": st["stage"],
+                       "status": "skip" if st["skipped"] else ("pass" if st["ok"] else "fail"),
+                       "errors": st["errors"], "warnings": st["warnings"]})
+    bd = bundle["bindings"]
+    data = {"rulepack_hash": bd["rulepack_hash"], "code_sha256": bd["code_sha256"],
+            "netlist_sha256": bd["netlist_sha256"], "stages": stages}
+    data.update(over)
+    return data
+
+
+def test_manifest_ids_are_explicit():
+    mani = casepack.load_manifest(REPO)
+    assert mani.get("exists") is True
+    cases = mani["cases"]
+    assert len(cases) >= 10
+    key = "case2_hil_esp12f_siliconflow"
+    assert cases[key]["expected_stage"] == "serial"
+    assert len(cases[key]["source_sha256"]) == 64
+    # id 命中 manifest 时不再走关键词，自然不歧义
+    res = casepack.resolve_case(key, root=REPO)
+    assert res["status"] == "ok" and "manifest" in res["note"]
+
+
+def test_verify_replay_four_verdicts():
+    b = casepack.build_bundle("case2_siliconflow", root=REPO)
+    assert casepack.verify_replay(b, _actual_from(b))["verdict"] == "PASS"
+    assert casepack.verify_replay(b, _actual_from(b, code_sha256="0" * 64))["verdict"] == "mismatch"
+    assert casepack.verify_replay(
+        b, _actual_from(b, rulepack_hash="f" * 64))["verdict"] == "rulepack_mismatch"
+    assert casepack.verify_replay(b, {"stages": []})["verdict"] == "unverified"
+    # 阶段 ok 翻转也是 mismatch
+    bad = _actual_from(b)
+    bad["stages"][-1]["status"] = "pass"
+    assert casepack.verify_replay(b, bad)["verdict"] == "mismatch"
+
+
+def test_cli_check_exit_codes(tmp_path):
+    b = casepack.build_bundle("case2_siliconflow", root=REPO)
+    ok = tmp_path / "actual.json"
+    ok.write_text(json.dumps(_actual_from(b), ensure_ascii=False), encoding="utf-8")
+    p = _cli(["reproduce", "--case", "case2_siliconflow", "--check", str(ok)])
+    assert p.returncode == 0 and "PASS" in p.stdout
+    bad = tmp_path / "bad.json"
+    bad.write_text(json.dumps(_actual_from(b, code_sha256="1" * 64), ensure_ascii=False),
+                   encoding="utf-8")
+    p2 = _cli(["reproduce", "--case", "case2_siliconflow", "--check", str(bad)])
+    assert p2.returncode == 1 and "mismatch" in p2.stdout
