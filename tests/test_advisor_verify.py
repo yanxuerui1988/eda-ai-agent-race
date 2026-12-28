@@ -25,8 +25,9 @@ def test_esp32s3_gpio43_fixed_to_zero():
     assert v["before"]["passed"] is False and v["before"]["violation_count"] == 1
     assert v["after"]["passed"] is True and v["after"]["violation_count"] == 0
     assert v["fixed_count"] == 1
-    assert v["note"] == "仅静态复验，未编译未上板"
-    assert set(v) == {"before", "after", "fixed_count", "note"}
+    assert v["note"] == "仅静态复验，未编译未上板，不得作为可交付结论"
+    assert v["verification_scope"] == "static_only"
+    assert set(v) == {"before", "after", "fixed_count", "verification_scope", "note"}
 
 
 def test_fixed_function_strapping_reserved_all_fixed_in_one_pass():
@@ -53,6 +54,7 @@ def test_esp01_no_candidate_after_still_fails():
     assert v["after"]["violation_count"] == v["before"]["violation_count"]
     assert v["fixed_count"] == 0
     assert "仅静态复验，未编译未上板" in v["note"]
+    assert v["verification_scope"] == "static_only"
 
 
 def test_original_netlist_not_mutated():
@@ -90,7 +92,7 @@ def test_api_advise_includes_verification(tmp_path, monkeypatch):
     v = payload["verification"]
     assert v["before"]["violation_count"] == 1
     assert v["after"]["violation_count"] == 0
-    assert v["note"] == "仅静态复验，未编译未上板"
+    assert v["note"] == "仅静态复验，未编译未上板，不得作为可交付结论"
     assert "建议前/后静态结果（未上板）" in server.UI_HTML
 
 

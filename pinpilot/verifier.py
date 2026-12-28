@@ -37,6 +37,8 @@ class VerifyResult:
     warnings: List[str] = field(default_factory=list)
     # 静态违规项明细（含 suggestion 字段，给「该接到哪个脚」的可执行建议）
     violations: List[Dict[str, Any]] = field(default_factory=list)
+    # 根因归并（仅展示层，逐条明细与判定口径不变）
+    root_causes: List[Dict[str, Any]] = field(default_factory=list)
 
 
 class Verifier:
@@ -60,7 +62,8 @@ class Verifier:
         return VerifyResult(ok=not report["errors"], stage="static",
                             errors=report["errors"],
                             warnings=report["warnings"],
-                            violations=report["hits"])
+                            violations=report["hits"],
+                            root_causes=report["root_causes"])
 
     # 旧版逐条判定保留在 rules.py 的各规则函数里；这里只做规则库入口。
 
@@ -316,7 +319,8 @@ class Verifier:
                 {"stage": s.stage, "ok": s.ok, "skipped": s.skipped,
                  "errors": s.errors, "log": s.log, "duration": s.duration,
                  "warnings": list(s.warnings),
-                 "violations": [dict(v) for v in s.violations]}
+                 "violations": [dict(v) for v in s.violations],
+                 "root_causes": [dict(g) for g in s.root_causes]}
                 for s in stages
             ],
             "errors": active_errors,

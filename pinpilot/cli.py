@@ -88,7 +88,7 @@ def cmd_advise(args) -> int:
     from . import advisor, runs
 
     nl = _load_netlist(args)
-    result = advisor.advise(nl, args.chip)
+    result = {"schema_version": "1", **advisor.advise(nl, args.chip)}
     if getattr(args, "verify", False) or getattr(args, "record", False):
         result["verification"] = advisor.verify_advice(nl, args.chip)
     verify_line = ""
@@ -127,6 +127,44 @@ def cmd_advise(args) -> int:
         print(verify_line)
     if getattr(args, "record", False):
         _record()
+    return 0
+
+
+def cmd_diff(args) -> int:
+    """网表 / 引脚表 Diff 与影响分析：是否需要重新生成固件并复验。"""
+    from . import diff as diff_mod
+
+    def _load(path):
+        try:
+            return EDABridge.load_netlist(path)
+        except EDABridgeError:
+            # 兼容不含 meta 的精简网表与已解析 JSON（chip/pinmux）
+            with open(path, "r", encoding="utf-8", errors="replace") as fh:
+                text = fh.read()
+            if text.lstrip().startswith("{"):
+                obj = json.loads(text)
+                if isinstance(obj, dict) and ("pinmux" in obj or
+                                             ("components" in obj and "nets" in obj)):
+                    return obj
+            raise
+
+    try:
+        old = _load(args.old)
+        new = _load(args.new)
+    except (OSError, ValueError, EDABridgeError) as exc:
+        print(f"[PinPilot] 错误: {exc}", file=sys.stderr)
+        return 2
+    result = diff_mod.diff_netlists(old, new, args.chip_old, args.chip_new)
+    if args.html:
+        with open(args.html, "w", encoding="utf-8") as fh:
+            fh.write(diff_mod.render_diff_html(result))
+        print(f"[PinPilot] Diff 影响报告已写入: {args.html}")
+    if args.json:
+        print(json.dumps(result, ensure_ascii=False, indent=2))
+    else:
+        print("[PinPilot] " + result["summary"])
+        print(f"[PinPilot] 重新生成: {'是' if result['need_regenerate'] else '否'}；"
+              f"重新复验: {'是' if result['need_reverify'] else '否'}")
     return 0
 
 
@@ -422,6 +460,15 @@ def build_parser() -> argparse.ArgumentParser:
     sp_adv.add_argument("--record", action="store_true",
                         help="把建议与复验结果写入新 run 的 advice.json 存档")
     sp_adv.set_defaults(func=cmd_advise)
+
+    sp_diff = sub.add_parser("diff", help="网表 / 引脚表 Diff 与影响分析（是否需要重生成/复验）")
+    sp_diff.add_argument("--old", required=True, help="旧网表 JSON（或 Protel2 文本网表 / 已解析 JSON）")
+    sp_diff.add_argument("--new", required=True, help="新网表 JSON（或 Protel2 文本网表 / 已解析 JSON）")
+    sp_diff.add_argument("--chip-old", default=None, help="旧网表芯片型号，缺省自动识别")
+    sp_diff.add_argument("--chip-new", default=None, help="新网表芯片型号，缺省自动识别")
+    sp_diff.add_argument("--json", action="store_true", help="输出完整 JSON（含 schema_version）")
+    sp_diff.add_argument("--html", help="写单文件 HTML 影响报告（内联 CSS，无外链）")
+    sp_diff.set_defaults(func=cmd_diff)
 
     sp_pin = sub.add_parser("pins", help="查芯片手册：引脚能力 / 按需求找脚")
     sp_pin.add_argument("--chip", default="", help="芯片型号；留空列出已收录芯片")

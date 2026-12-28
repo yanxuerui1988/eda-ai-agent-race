@@ -439,7 +439,8 @@ def verify_advice(netlist: Dict[str, Any], chip: Optional[str] = None,
 
     复验口径与 ``_normalize_violations(None)`` 完全一致：NetlistParser 解析 pinmux →
     datasheet.audit 过滤 ``_PIN_KINDS``，strapping 只在输出/双向时计违规。
-    不改动原网表，返回 before / after / fixed_count / note。
+    不改动原网表，返回 before / after / fixed_count / verification_scope / note。
+    ``verification_scope == "static_only"``：不得被读成「修正后可交付」。
     """
     result = advise(netlist, chip, violations=violations)
     chip = result["chip"]
@@ -452,7 +453,8 @@ def verify_advice(netlist: Dict[str, Any], chip: Optional[str] = None,
         "after": {"passed": not after, "violation_count": len(after),
                   "violations": after},
         "fixed_count": max(0, len(before) - len(after)),
-        "note": "仅静态复验，未编译未上板",
+        "verification_scope": "static_only",
+        "note": "仅静态复验，未编译未上板，不得作为可交付结论",
     }
 
 

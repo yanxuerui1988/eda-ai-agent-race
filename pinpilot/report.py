@@ -121,6 +121,37 @@ def _advisor_panel(items: List[dict], verification: Any = None) -> str:
             + verify_line + "".join(cards) + '</div>')
 
 
+def _rootcause_html(groups: List[dict]) -> str:
+    """静态阶段按根因分组展示：组头含根因 / rule_ids / severity / 条数，组内列逐条明细。"""
+    if not groups:
+        return ""
+    blocks = []
+    for g in groups:
+        if not isinstance(g, dict):
+            continue
+        sev = "error" if g.get("severity") == "error" else "warn"
+        sev_txt = "阻断" if sev == "error" else "提示"
+        rules_txt = "/".join(str(r) for r in (g.get("rule_ids") or [])) or "—"
+        hits = [h for h in (g.get("hits") or []) if isinstance(h, dict)]
+        count = g.get("count") or len(hits)
+        lis = "".join(
+            "<li>" + (f"[{_esc(h.get('id') or '')}] " if h.get("id") else "")
+            + _esc(h.get("msg") or h.get("reason") or "")
+            + (f" — {_esc(h['suggestion'])}" if h.get("suggestion") else "")
+            + "</li>"
+            for h in hits
+        )
+        blocks.append(
+            f'<div class="rc-group {sev}"><div class="rc-head">'
+            f'<span class="rc-sev {sev}">{sev_txt}</span>'
+            f'<b>{_esc(g.get("root_cause") or "")}</b>'
+            f'<span class="rc-meta">规则 {_esc(rules_txt)} · {_esc(count)} 条</span>'
+            f'</div><ul class="rc-hits">{lis}</ul></div>'
+        )
+    return ('<div class="rc-box"><h4>根因归并（同一引脚同一违规类型）</h4>'
+            + "".join(blocks) + '</div>') if blocks else ""
+
+
 def _stage_card(idx: int, stage: Dict[str, Any], advisor_html: str = "") -> str:
     label = STAGE_LABEL.get(stage["stage"], stage["stage"])
     hint = STAGE_HINT.get(stage["stage"], "")
@@ -143,6 +174,11 @@ def _stage_card(idx: int, stage: Dict[str, Any], advisor_html: str = "") -> str:
     if warns:
         items = "".join(f"<li>{_esc(w)}</li>" for w in warns)
         warn_html = f'<ul class="warns">{items}</ul>'
+    root_causes = stage.get("root_causes")
+    if isinstance(root_causes, list) and root_causes:
+        detail_html = _rootcause_html(root_causes)
+    else:
+        detail_html = error_html + warn_html  # 旧存档无 root_causes 时回退逐条展示
     return f"""
     <div class="stage {cls}">
       <div class="stage-head">
@@ -152,8 +188,7 @@ def _stage_card(idx: int, stage: Dict[str, Any], advisor_html: str = "") -> str:
       </div>
       <p class="hint">{_esc(hint)}</p>
       <div class="meta-row"><span>耗时</span><b>{duration_txt}</b></div>
-      {error_html}
-      {warn_html}
+      {detail_html}
       {log_html}
       {advisor_html}
     </div>
@@ -290,6 +325,19 @@ def build_html(result: Dict[str, Any], parsed: Dict[str, Any],
   .adv-cands{{margin:4px 0 0;padding-left:16px;color:var(--accent)}}
   .adv-cands b{{font-family:ui-monospace,Consolas,monospace}}
   .advisor-standalone{{margin:0 32px 16px}}
+  .rc-box{{margin-top:10px;text-align:left}}
+  .rc-box h4{{margin:0 0 6px;font-size:11.5px;color:var(--muted)}}
+  .rc-group{{border:1px solid var(--line);border-radius:8px;padding:8px 10px;margin-top:6px;
+      background:#0d1420;font-size:12px;line-height:1.6}}
+  .rc-group.error{{border-color:rgba(248,81,73,.4)}}
+  .rc-group.warn{{border-color:rgba(210,153,34,.4)}}
+  .rc-head{{display:flex;gap:8px;align-items:center;flex-wrap:wrap}}
+  .rc-sev{{font-size:10.5px;padding:1px 7px;border-radius:999px}}
+  .rc-sev.error{{background:rgba(248,81,73,.16);color:var(--err)}}
+  .rc-sev.warn{{background:rgba(210,153,34,.16);color:var(--warn)}}
+  .rc-meta{{margin-left:auto;color:var(--muted);font-size:11px;
+      font-family:ui-monospace,Consolas,monospace}}
+  .rc-hits{{margin:6px 0 0;padding-left:18px;color:var(--text);font-size:11.5px}}
 </style>
 </head>
 <body>

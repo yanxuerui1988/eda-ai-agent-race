@@ -294,7 +294,7 @@ class Handler(BaseHTTPRequestHandler):
             self._json({"error": "还没有解析网表，请先调用 /api/parse（或点击「1 · 解析网表」）"}, 400)
             return
         chip = _one(qs, "chip") or parsed.get("chip") or ""
-        result = advisor.advise(netlist, chip or None)
+        result = {"schema_version": "1", **advisor.advise(netlist, chip or None)}
         result["verification"] = advisor.verify_advice(netlist, chip or None)
         self._json(result)
 
@@ -407,6 +407,7 @@ class Handler(BaseHTTPRequestHandler):
             "errors": static_result.errors,
             "warnings": static_result.warnings,
             "violations": static_result.violations,
+            "root_causes": static_result.root_causes,
         })
         for err in static_result.errors:
             self._sse("log", {"msg": f"[静态] {err}", "level": "error"})
@@ -480,7 +481,8 @@ class Handler(BaseHTTPRequestHandler):
             "stages": [
                 {"stage": s.stage, "ok": s.ok, "skipped": s.skipped,
                  "errors": s.errors, "log": s.log, "duration": s.duration,
-                 "warnings": list(s.warnings), "violations": list(s.violations)}
+                 "warnings": list(s.warnings), "violations": list(s.violations),
+                 "root_causes": list(s.root_causes)}
                 for s in stages
             ],
             "errors": active_errors,
@@ -918,6 +920,22 @@ UI_HTML = """<!DOCTYPE html>
   .adv-cands{margin:5px 0 0;padding-left:16px;color:var(--accent)}
   .adv-cands b{font-family:ui-monospace,Consolas,monospace}
   .adv-none{color:var(--warn);margin-top:4px}
+  /* 静态违规根因分组（组头 + 展开明细），无分组数据时兼容旧日志输出 */
+  #rcHost:empty{display:none}
+  .rc-box{border-bottom:1px solid var(--line);background:#0e1622;
+      max-height:32%;overflow:auto;flex:0 0 auto;padding:8px 16px}
+  .rc-title{color:var(--muted);font-size:12px;margin-bottom:6px}
+  .rc-group{border:1px solid var(--line);border-radius:8px;margin-bottom:6px;
+      background:#0b131e;font-size:11.5px}
+  .rc-group.error{border-color:rgba(248,81,73,.4)}
+  .rc-group.warn{border-color:rgba(210,153,34,.4)}
+  .rc-group summary{cursor:pointer;padding:6px 10px;display:flex;gap:8px;
+      align-items:center;flex-wrap:wrap;line-height:1.5}
+  .rc-sev{font-size:10px;padding:1px 7px;border-radius:999px}
+  .rc-sev.error{background:rgba(248,81,73,.16);color:var(--err)}
+  .rc-sev.warn{background:rgba(210,153,34,.16);color:var(--warn)}
+  .rc-meta{margin-left:auto;color:var(--muted);font-family:ui-monospace,Consolas,monospace}
+  .rc-detail{margin:0;padding:6px 10px 8px 26px;color:var(--text);line-height:1.6}
 </style>
 </head>
 <body>
@@ -992,6 +1010,7 @@ UI_HTML = """<!DOCTYPE html>
 
     <section class="pane">
       <div id="advisorHost"></div>
+      <div id="rcHost"></div>
       <div class="pane-head"><b>运行日志</b><span class="badge" id="runBadge">空闲</span></div>
       <pre id="log"></pre>
     </section>
@@ -1038,6 +1057,7 @@ function setStep(stage, status){
 }
 function resetSteps(){
   ['static','compile','upload','serial'].forEach(function(s){ setStep(s, ''); });
+  renderRootCauses([]);
 }
 var ACTIONS = ['btnParse','btnGen','btnVerify','btnRepair','btnSerial'];
 function setBusy(on){
@@ -1090,30 +1110,73 @@ function renderAdvisor(d){
     }
   }
   var body = el('div', 'advisor-body');
+  // 仅 UI 按 pin 聚合：同脚多条建议合一张卡，列全部 kind 与各自建议（advise JSON 不变）
+  var byPin = {};
+  var pinOrder = [];
   advices.forEach(function(a){
+    var k = a.pin || '—';
+    if(!byPin[k]){ byPin[k] = []; pinOrder.push(k); }
+    byPin[k].push(a);
+  });
+  pinOrder.forEach(function(k){
+    var items = byPin[k];
     var card = el('div', 'adv-card');
     var title = el('div', 'adv-title');
-    title.appendChild(el('span', 'adv-pin', a.pin || '—'));
-    title.appendChild(el('span', 'adv-kind', a.kind_label || a.kind || '违规'));
-    if(a.net){ title.appendChild(el('span', 'adv-net', a.net)); }
+    title.appendChild(el('span', 'adv-pin', k));
+    items.forEach(function(a){
+      title.appendChild(el('span', 'adv-kind', a.kind_label || a.kind || '违规'));
+    });
+    var nets = items.map(function(a){ return a.net; }).filter(Boolean);
+    if(nets.length){ title.appendChild(el('span', 'adv-net', nets.join(' / '))); }
     card.appendChild(title);
-    card.appendChild(el('div', 'adv-reason', a.reason || ''));
-    var cands = a.candidates || [];
-    if(cands.length){
-      var ul = el('ul', 'adv-cands');
-      cands.forEach(function(c){
-        var li = el('li');
-        li.appendChild(el('b', null, c.pin || '—'));
-        li.appendChild(el('span', null, ' — ' + (c.reason || '')));
-        ul.appendChild(li);
-      });
-      card.appendChild(ul);
-    } else {
-      card.appendChild(el('div', 'adv-none', a.suggestion || '无可行替代脚'));
-    }
+    items.forEach(function(a){
+      if(a.reason){ card.appendChild(el('div', 'adv-reason', a.reason)); }
+      var cands = a.candidates || [];
+      if(cands.length){
+        var ul = el('ul', 'adv-cands');
+        cands.forEach(function(c){
+          var li = el('li');
+          li.appendChild(el('b', null, c.pin || '—'));
+          li.appendChild(el('span', null, ' — ' + (c.reason || '')));
+          ul.appendChild(li);
+        });
+        card.appendChild(ul);
+      } else {
+        card.appendChild(el('div', 'adv-none', a.suggestion || '无可行替代脚'));
+      }
+    });
     body.appendChild(card);
   });
   box.appendChild(body);
+  host.appendChild(box);
+}
+
+// 静态违规根因分组：组头 + 展开明细；无 root_causes 时不占位，保留旧日志逐条输出
+function renderRootCauses(groups){
+  var host = $('rcHost');
+  if(!host) return;
+  host.innerHTML = '';
+  if(!groups || !groups.length) return;
+  var box = el('div', 'rc-box');
+  box.appendChild(el('div', 'rc-title', '静态违规根因归并（' + groups.length + ' 组，点击展开逐条明细）'));
+  groups.forEach(function(g){
+    var sev = g.severity === 'error' ? 'error' : 'warn';
+    var det = el('details', 'rc-group ' + sev);
+    var sum = el('summary');
+    sum.appendChild(el('span', 'rc-sev ' + sev, sev === 'error' ? '阻断' : '提示'));
+    sum.appendChild(el('b', null, g.root_cause || ''));
+    sum.appendChild(el('span', 'rc-meta',
+      '规则 ' + ((g.rule_ids || []).join('/') || '—') + ' · ' + (g.count || 0) + ' 条'));
+    det.appendChild(sum);
+    var ul = el('ul', 'rc-detail');
+    (g.hits || []).forEach(function(h){
+      var li = el('li');
+      li.textContent = (h.id ? '[' + h.id + '] ' : '') + (h.msg || h.reason || '');
+      ul.appendChild(li);
+    });
+    det.appendChild(ul);
+    box.appendChild(det);
+  });
   host.appendChild(box);
 }
 
@@ -1209,8 +1272,11 @@ $('btnVerify').onclick = function(){
     } else {
       setStep(d.stage, d.status);
       if(d.stage === 'static'){
-        if(d.status === 'pass'){ clearAdvisor(); }
-        else if(d.status === 'fail'){ loadAdvisor('', d.violations || []); }
+        if(d.status === 'pass'){ clearAdvisor(); renderRootCauses([]); }
+        else if(d.status === 'fail'){
+          renderRootCauses(d.root_causes || []);
+          loadAdvisor('', d.violations || []);
+        }
       }
       var mark = d.status === 'pass' ? 'PASS' : (d.status === 'fail' ? 'FAIL' : 'SKIP');
       log('■ ' + d.stage + ' ' + mark + ' ' + (d.duration || 0) + 's',
