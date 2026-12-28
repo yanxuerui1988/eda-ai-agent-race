@@ -413,3 +413,62 @@ def test_runner_ok_path_runs_commands_in_order(monkeypatch, tmp_path):
     assert res["verdict"] == "STATIC_ONLY_MATCH"
     assert seen == ["reproduce", "reproduce", "reproduce", "report", "advise"]
     assert runner.status_exit(res) == 0
+
+
+# ---------- 第二十轮：跨样本判定矩阵（DeepSeek 选 B） ----------
+
+def test_matrix_covers_all_manifest_ids():
+    """矩阵必须覆盖 manifest 全部样本，且判定只落在五态里。"""
+    from pinpilot import casepack_matrix
+    mat = casepack_matrix.build_matrix(REPO)
+    ids = set((casepack.load_manifest(REPO).get("cases") or {}).keys())
+    got = {r["case_id"] for r in mat["rows"]}
+    assert ids and ids == got
+    assert mat["total"] == len(ids)
+    for row in mat["rows"]:
+        assert row["verdict"] in casepack_matrix.VERDICTS, row
+        assert sum(mat["counts"].values()) == mat["total"]
+
+
+def test_matrix_known_verdicts_are_honest():
+    """静态过的样本只能给 STATIC_ONLY_MATCH；缺代码/失败在板端的必须是 unverified。"""
+    from pinpilot import casepack_matrix
+    rows = {r["case_id"]: r for r in casepack_matrix.build_matrix(REPO)["rows"]}
+    assert rows["case3_hil_esp01_zhipu"]["verdict"] == "STATIC_ONLY_MATCH"
+    assert rows["case2_hil_esp12f_moonshot"]["verdict"] == "STATIC_ONLY_MATCH"
+    # 缺代码证据：不能判成任何"一致"
+    assert rows["case2_hil"]["verdict"] == "unverified"
+    assert not rows["case2_hil"]["replayed"]
+    # 失败点在 serial：纯静态重放无法复核
+    assert rows["case2_hil_esp12f_siliconflow"]["verdict"] == "unverified"
+
+
+def test_matrix_markdown_has_header_and_every_row(tmp_path):
+    """Markdown 必须带表头且每个样本一行，便于评委直接核对。"""
+    from pinpilot import casepack_matrix
+    mat = casepack_matrix.build_matrix(REPO)
+    md = casepack_matrix.matrix_markdown(mat)
+    assert md.startswith("# PinPilot 失败样本判定矩阵")
+    table = [ln for ln in md.splitlines() if ln.startswith("| ")]
+    assert len(table) == mat["total"] + 2  # 表头 + 分隔行 + 每样本一行
+    for row in mat["rows"]:
+        assert row["case_id"] in md
+    assert "不当作全链 PASS" in md
+
+
+def test_cli_matrix_writes_file(tmp_path):
+    """CLI --matrix --matrix-out 必须 exit 0 且落出可读 Markdown。"""
+    out = tmp_path / "matrix.md"
+    p = _cli(["reproduce", "--matrix", "--matrix-out", str(out)])
+    assert p.returncode == 0, p.stdout + p.stderr
+    text = out.read_text(encoding="utf-8")
+    assert "失败样本判定矩阵" in text and text.count("| case") == 13
+
+def test_commands_use_canonical_id_and_out_dir():
+    """命令里不许出现用户传的关键词，也不许指仓库绝对路径。"""
+    b = casepack.build_bundle("case2_siliconflow", root=REPO, fuzzy=True)
+    cmds = " ".join(b["replay"]["commands"])
+    assert "case2_hil_esp12f_siliconflow" in cmds
+    assert "case2_siliconflow\"" not in cmds
+    assert REPO.replace("\\", "/") not in cmds
+    assert "<out_dir>" in cmds

@@ -264,6 +264,10 @@ python -m pinpilot.cli reproduce --case case2_hil_esp12f_siliconflow --check ./a
 # 一键跑（评委视角）：先查 python/arduino-cli/板包，缺即 SKIPPED_ENV_MISSING（exit 3），不伪造结论
 python -m pinpilot.cli reproduce --case case3_hil_esp01_zhipu --run --out ./run_out
 
+# 跨样本判定矩阵：逐样本静态实跑派生（13 样本 = 5 STATIC_ONLY_MATCH + 8 unverified），
+# 矩阵里不出现任何"全链 PASS"字样，纯静态生成、不碰硬件
+python -m pinpilot.cli reproduce --matrix --matrix-out docs/casepack_matrix.md
+
 # 规则包版本化：hash/快照同步、变更影响 diff、存档绑定
 python -m pinpilot.cli rulepack --version --json
 python -m pinpilot.cli rulepack diff --from <旧hash或快照.json> --to current --json
