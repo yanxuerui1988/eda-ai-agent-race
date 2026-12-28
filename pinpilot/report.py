@@ -81,10 +81,18 @@ def _advisor_items(result: Dict[str, Any]) -> List[dict]:
     return items
 
 
-def _advisor_panel(items: List[dict]) -> str:
-    """「整改建议（Pin Advisor）」面板：违规脚 + 原因 + 推荐替代脚列表。"""
+def _advisor_panel(items: List[dict], verification: Any = None) -> str:
+    """「整改建议（Pin Advisor）」面板：违规脚 + 原因 + 推荐替代脚列表 + 静态复验行。"""
     if not items:
         return ""
+    verify_line = ""
+    if isinstance(verification, dict):
+        before = verification.get("before") or {}
+        after = verification.get("after") or {}
+        b, a = before.get("violation_count"), after.get("violation_count")
+        if b is not None and a is not None:
+            verify_line = (f'<p class="adv-verify">建议前/后静态结果（未上板）：'
+                           f'前 {_esc(b)} 条 → 后 {_esc(a)} 条</p>')
     cards = []
     for it in items:
         pin = _esc(it["pin"]) if it["pin"] else "—"
@@ -110,7 +118,7 @@ def _advisor_panel(items: List[dict]) -> str:
             + cands_html + '</div>'
         )
     return ('<div class="advisor-panel"><h4>整改建议（Pin Advisor）</h4>'
-            + "".join(cards) + '</div>')
+            + verify_line + "".join(cards) + '</div>')
 
 
 def _stage_card(idx: int, stage: Dict[str, Any], advisor_html: str = "") -> str:
@@ -164,7 +172,11 @@ def build_html(result: Dict[str, Any], parsed: Dict[str, Any],
     verdict_desc = ("静态校验通过，编译/烧录/串口按实际环境执行"
                     if ok else "存在阻断项，需修版后重跑")
 
-    advisor_html = _advisor_panel(_advisor_items(result))
+    verification = result.get("verification")
+    if verification is None:
+        verification = next((s.get("verification") for s in stages
+                             if isinstance(s, dict) and s.get("verification")), None)
+    advisor_html = _advisor_panel(_advisor_items(result), verification)
     has_static = any(s.get("stage") == "static" for s in stages)
     stage_cards = "".join(
         _stage_card(i + 1, s, advisor_html if s.get("stage") == "static" else "")
@@ -266,6 +278,8 @@ def build_html(result: Dict[str, Any], parsed: Dict[str, Any],
       background:#0d1a1c;border-radius:10px;padding:12px;text-align:left}}
   .advisor-panel h4{{margin:0 0 8px;font-size:12.5px;color:var(--accent);letter-spacing:.4px;
       text-transform:none}}
+  .adv-verify{{margin:0 0 8px;padding:6px 8px;border-radius:6px;background:#0b151a;
+      color:var(--accent);font-size:12px;font-family:ui-monospace,Consolas,monospace}}
   .adv-card{{padding:8px 0;border-top:1px dashed #1b2d30;font-size:12px;line-height:1.6}}
   .adv-card:first-of-type{{border-top:0}}
   .adv-head{{display:flex;gap:8px;flex-wrap:wrap;align-items:center}}

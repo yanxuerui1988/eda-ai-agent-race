@@ -58,6 +58,11 @@ def test_guard_and_mcp_evidence():
     assert all(r["ok"] for r in res), res
 
 
+def test_locked_numbers():
+    res = _load().check_locked_numbers()
+    assert all(r["ok"] for r in res), res
+
+
 def test_all_checks_pass_together():
     res = _load().run_all()
     bad = [r for r in res if not r["ok"]]

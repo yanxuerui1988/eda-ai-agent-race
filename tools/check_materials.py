@@ -18,6 +18,7 @@
     5. no_secret_like            工作树里不得出现 `sk-` 开头的长密钥形态字符串
     6. readme_numbering          README「评审 3 分钟路径」编号连续不重复
     7. guard_mcp_evidence        guard_evidence.txt 3/3、mcp_smoke.txt 9 步 / 4 工具 与文档口径一致
+    8. locked_numbers            只读断言冻结口径（34/11-15/3-10/12-15/9-4/3-3）未漂移
 """
 from __future__ import annotations
 
@@ -261,8 +262,44 @@ def check_guard_mcp_evidence() -> list:
     ]
 
 
+# 冻结口径：只许核对，不许上调（11/15、3/10、12/15、34、9/4、3/3）
+LOCKED_PHRASES = (
+    "规则 34 条（error 19 阻断 / warn 15 提示）",
+    "现行静态复评 11/15",
+    "目标脚 3/10",
+    "编译 case1/case2/case3 各 4/5（合计 12/15）",
+    "MCP 9 步 / 4 工具",
+    "guard 3/3",
+)
+
+
+def check_locked_numbers() -> list:
+    """只读断言冻结口径未被漂移（文档措辞 + 规则库 + provider_equiv.json 现算）。"""
+    readme, sheet = _read("README.md"), _read(os.path.join("docs", "统一数字口径表.md"))
+    missing = []
+    for label, text in (("README", readme), ("统一数字口径表", sheet)):
+        for phrase in LOCKED_PHRASES:
+            if phrase not in text:
+                missing.append(f"{label} 缺「{phrase}」")
+    from pinpilot import rules
+    cat = rules.catalog()
+    n_err = sum(1 for c in cat if c["level"] == "error")
+    n_warn = sum(1 for c in cat if c["level"] == "warn")
+    rules_ok = (len(cat), n_err, n_warn) == (34, 19, 15)
+    n = equiv_numbers()
+    equiv_ok = ((n["passed"], n["total"]) == (11, 15)
+                and (n["goal_hit"], n["goal_groups"]) == (3, 10))
+    ok = not missing and rules_ok and equiv_ok
+    detail = (f"文档冻结口径 {len(LOCKED_PHRASES)} 项齐全；规则库 {len(cat)} 条"
+              f"（error {n_err} / warn {n_warn}）；equiv 现算 {n['passed']}/{n['total']} "
+              f"与 {n['goal_hit']}/{n['goal_groups']}"
+              + ("" if ok else f"；漂移: {missing}"))
+    return [{"name": "locked_numbers", "ok": ok, "detail": detail}]
+
+
 ALL_CHECKS = [check_evidence_files, check_equiv_numbers, check_compile_numbers, check_rules_doc,
-              check_no_secret_like, check_readme_numbering, check_guard_mcp_evidence]
+              check_no_secret_like, check_readme_numbering, check_guard_mcp_evidence,
+              check_locked_numbers]
 
 
 def run_all() -> list:

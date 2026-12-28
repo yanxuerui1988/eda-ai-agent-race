@@ -184,6 +184,25 @@ class Run:
             return None
 
 
+def record_advice(payload: Dict[str, Any], chip: str = "") -> Dict[str, Any]:
+    """把一次 Pin Advisor 建议（含静态复验）落盘为新 run 的 advice.json 存档。"""
+    p = payload or {}
+    v = p.get("verification") or {}
+    before = (v.get("before") or {}).get("violation_count")
+    after = (v.get("after") or {}).get("violation_count")
+    cnt = p.get("violation_count", 0)
+    goal = (f"Pin Advisor 整改建议：{cnt} 条引脚类违规；静态复验 {before} → {after}（仅静态，未上板）"
+            if before is not None else f"Pin Advisor 整改建议：{cnt} 条引脚类违规")
+    run = Run.create(entry="advise", chip=chip or p.get("chip") or "",
+                     goal=goal, source=p.get("source") or "")
+    path = run.write("advice.json", p)
+    detail = (f"静态复验 {before} → {after}（仅静态，未编译未上板）"
+              if before is not None else f"{cnt} 条引脚类违规建议")
+    run.stage("advise", "pass", detail)
+    meta = run.finish(True)
+    return {"id": run.id, "path": path, "meta": meta}
+
+
 def list_runs(limit: int = 80) -> List[Dict[str, Any]]:
     """按时间倒序列出存档摘要（只读 meta，不碰大文件）。"""
     root = runs_root()

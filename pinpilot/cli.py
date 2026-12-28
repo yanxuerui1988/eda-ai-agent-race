@@ -84,11 +84,25 @@ def cmd_viz(args) -> int:
 
 
 def cmd_advise(args) -> int:
-    """引脚冲突自动整改建议：给出替代脚；--apply 生成修正副本，不覆盖原网表。"""
-    from . import advisor
+    """引脚冲突自动整改建议：给出替代脚；--verify 静态复验，--apply 修正副本，--record 落盘。"""
+    from . import advisor, runs
 
     nl = _load_netlist(args)
     result = advisor.advise(nl, args.chip)
+    if getattr(args, "verify", False) or getattr(args, "record", False):
+        result["verification"] = advisor.verify_advice(nl, args.chip)
+    verify_line = ""
+    if getattr(args, "verify", False):
+        v = result["verification"]
+        verify_line = (f"[PinPilot] 静态复验：修正前 {v['before']['violation_count']} 条违规 → "
+                       f"修正后 {v['after']['violation_count']} 条（仅静态，未编译未上板）")
+
+    def _record():
+        payload = dict(result)
+        payload["source"] = args.netlist
+        rec = runs.record_advice(payload, chip=result["chip"])
+        print(f"[PinPilot] 已写入存档 runs/{rec['id']}/advice.json")
+
     if args.apply:
         out = args.out or (os.path.splitext(args.netlist)[0] + "_advised.json")
         fixed = advisor.apply_advice(nl, result["advices"])
@@ -99,12 +113,20 @@ def cmd_advise(args) -> int:
         for a in result["advices"]:
             dest = a["candidates"][0]["pin"] if a["candidates"] else "无可行替代脚"
             print(f"  - {a['pin']}（{a['kind_label']}）→ {dest}")
+        if verify_line:
+            print(verify_line)
+        if getattr(args, "record", False):
+            _record()
         return 0
     if args.out:
         with open(args.out, "w", encoding="utf-8") as fh:
             json.dump(result, fh, ensure_ascii=False, indent=2)
         print(f"[PinPilot] 整改建议已写入: {args.out}")
     print(json.dumps(result, ensure_ascii=False, indent=2))
+    if verify_line:
+        print(verify_line)
+    if getattr(args, "record", False):
+        _record()
     return 0
 
 
@@ -395,6 +417,10 @@ def build_parser() -> argparse.ArgumentParser:
     sp_adv.add_argument("--apply", action="store_true",
                         help="按首推候选生成修正副本（不覆盖原网表）")
     sp_adv.add_argument("--out", help="输出路径：--apply 时为修正网表 JSON，否则为建议报告 JSON")
+    sp_adv.add_argument("--verify", action="store_true",
+                        help="追加网表级静态复验（仅静态，未编译未上板）")
+    sp_adv.add_argument("--record", action="store_true",
+                        help="把建议与复验结果写入新 run 的 advice.json 存档")
     sp_adv.set_defaults(func=cmd_advise)
 
     sp_pin = sub.add_parser("pins", help="查芯片手册：引脚能力 / 按需求找脚")

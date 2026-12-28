@@ -5,15 +5,16 @@
 
     advise(netlist, chip, violations=None)
         对每条引脚类违规给出：违规脚、违规类型、原因一句话、最多 3 个推荐替代脚
-        （每个候选附一句理由）；无可行候选时明确说明。
+        （每个候选附一句理由与手册 evidence）、排除原因 why_not；无可行候选时明确说明。
     apply_advice(netlist, advices)
         按建议生成修正后的网表副本（深拷贝，不改原文件、不改网表 schema）。
+    verify_advice(netlist, chip=None, violations=None)
+        建议 → 修正 → 网表级静态复验，只给静态结论、不编译不上板。
     attach_suggestions(hits, parsed)
         给 verifier / rules 的静态违规项附加 ``suggestion`` 字段。
 
-候选排序优先级：普通可输出 GPIO（避开已占用 / 仅输入 / 固定功能 / 保留 / 不存在 /
-strapping / 模组差异脚）→ 仅有 strapping 或模组差异提示的可输出 GPIO（说明理由）；
-任何情况下都不会推荐已被占用的脚或不可输出的脚。
+候选只取普通可输出 GPIO：严格避开已占用 / 仅输入 / 固定功能 / 保留 / 不存在 /
+strapping / 模组差异脚；所有被排除脚的分类计数与示例记在 ``why_not`` 里可审计。
 """
 
 from __future__ import annotations
@@ -218,31 +219,91 @@ def _reason_of_violation(chip: str, pin: str, kind: str,
     return msg.replace("[手册]", "").strip() or f"GPIO{pin} 与芯片手册约束冲突（{net_txt}）"
 
 
-def _candidates(chip: str, occupied: Set[str],
-                need_adc: bool = False) -> List[dict]:
-    """按优先级挑最多 3 个可输出 GPIO，附一句候选理由。"""
+_WHY_CATS = ("occupied", "nonexistent", "reserved", "fixed_function",
+             "input_only", "strapping", "module_variant", "no_adc")
+
+
+def _exclusion_reason(chip: str, key: str, c: dict, occupied: Set[str],
+                      occupied_nets: Dict[str, str], need_adc: bool,
+                      adc_ok: Set[str]) -> Tuple[str, str]:
+    """按优先级给出某颗脚被排除的原因（分类 + 一句话）。"""
+    if key in occupied:
+        net = occupied_nets.get(key)
+        return "occupied", f"已被网表占用{('（' + net + '）') if net else ''}"
+    if not c.get("exists"):
+        return "nonexistent", f"{_sheet(chip).get('name', chip)} 上不存在 GPIO{key}（缺号脚）"
+    if c.get("reserved"):
+        return "reserved", f"保留给 {c['reserved']}"
+    if c.get("fixed"):
+        return "fixed_function", f"固定功能 {c['fixed']}"
+    if c.get("input_only") or not c.get("output_capable"):
+        return "input_only", str(c.get("input_only") or "不可作为普通输出 GPIO")
+    if c.get("strapping"):
+        return "strapping", f"strapping 降级（{c['strapping']}），上电电平影响启动"
+    if c.get("conditional"):
+        return "module_variant", f"模组差异：{c['conditional']}"
+    if need_adc and key not in adc_ok and not c.get("adc"):
+        return "no_adc", "无 ADC 通道，不满足模拟采样需求"
+    return "", ""
+
+
+def _evidence_of(chip: str, key: str, c: dict, adc_ok: Set[str]) -> str:
+    """候选脚的手册证据：全部取自 datasheet.caps / find 的实际字段。"""
+    parts = [f"{chip}: 手册 caps 确认 usable={str(bool(c.get('usable'))).lower()}, "
+             f"output_capable={str(bool(c.get('output_capable'))).lower()}"]
+    if c.get("adc"):
+        parts.append(f"adc={c['adc']}")
+    elif key in adc_ok:
+        parts.append("adc=find 命中可用通道")
+    if c.get("dac"):
+        parts.append(f"dac={c['dac']}")
+    if c.get("touch"):
+        parts.append("touch=TOUCH")
+    if c.get("strapping"):
+        parts.append(f"strapping={c['strapping']}")
+    if c.get("conditional"):
+        parts.append(f"conditional={c['conditional']}")
+    return "；".join(parts)
+
+
+def _candidates_and_exclusions(chip: str, occupied: Set[str],
+                               need_adc: bool = False,
+                               occupied_nets: Optional[Dict[str, str]] = None
+                               ) -> Tuple[List[dict], dict]:
+    """挑最多 3 个干净可输出 GPIO，并统计全部被排除脚的分类计数与示例。"""
     sheet = _sheet(chip)
     if not sheet:
-        return []
+        return [], {"counts": {k: 0 for k in _WHY_CATS},
+                    "total": 0, "examples": [], "by_category": {}}
     # 复用 datasheet.find：仅输入脚与 ADC 能力都从手册能力表查出
     input_only = {str(r["pin"]) for r in datasheet.find(chip, "input_only")}
-    adc_ok = set()
-    if need_adc:
-        adc_ok = {str(r["pin"]) for r in
-                  (datasheet.find(chip, "adc1") + datasheet.find(chip, "adc"))}
+    adc_ok = {str(r["pin"]) for r in
+              (datasheet.find(chip, "adc1") + datasheet.find(chip, "adc"))}
+    occupied_nets = occupied_nets or {}
+    absent = {str(x) for x in sheet.get("absent_gpio", [])}
+    keys = sorted(set(_all_gpio_keys(chip)) | absent,
+                  key=lambda k: (0, int(k)) if k.isdigit() else (1, k))
 
-    tier0: List[Tuple[int, dict]] = []
-    tier1: List[Tuple[int, dict]] = []
-    for key in _all_gpio_keys(chip):
-        if key in occupied or key in input_only:
-            continue
+    cands: List[Tuple[int, dict]] = []
+    counts = {k: 0 for k in _WHY_CATS}
+    by_category: Dict[str, List[dict]] = {k: [] for k in _WHY_CATS}
+    all_examples: List[dict] = []
+    for key in keys:
         c = datasheet.caps(chip, key)
-        if not (c.get("known") and c.get("exists") and c.get("usable")
-                and c.get("output_capable")):
+        cat, why = _exclusion_reason(chip, key, c, occupied, occupied_nets,
+                                     need_adc, adc_ok)
+        if cat:
+            counts[cat] += 1
+            sample = {"pin": f"GPIO{key}", "why": why}
+            if len(by_category[cat]) < 3:
+                by_category[cat].append(sample)
+            if len(all_examples) < 3:
+                all_examples.append(sample)
             continue
-        if need_adc and key not in adc_ok and not c.get("adc"):
+        if key in input_only or not (c.get("known") and c.get("exists")
+                                     and c.get("usable") and c.get("output_capable")):
+            # 与 _exclusion_reason 口径一致，不进入候选
             continue
-        clean = not c.get("strapping") and not c.get("conditional")
         extras = []
         if c.get("adc"):
             extras.append(f"支持 {c['adc']}")
@@ -251,22 +312,25 @@ def _candidates(chip: str, occupied: Set[str],
         if c.get("touch"):
             extras.append("支持 TOUCH")
         extra_txt = ("，" + "、".join(extras)) if extras else ""
-        if clean:
-            reason = "普通可输出 GPIO，未被占用，无 strapping / 固定功能 / 保留限制" + extra_txt
-            tier0.append((int(key), {"pin": f"GPIO{key}", "reason": reason}))
-        else:
-            caveat = []
-            if c.get("strapping"):
-                caveat.append(f"strapping 脚（{c['strapping']}），上电电平须保证")
-            if c.get("conditional"):
-                caveat.append(f"模组差异：{c['conditional']}")
-            reason = ("可输出 GPIO，未被占用" + extra_txt + "，但为"
-                      + "；".join(caveat))
-            tier1.append((int(key), {"pin": f"GPIO{key}", "reason": reason}))
+        reason = "普通可输出 GPIO，未被占用，无 strapping / 固定功能 / 保留 / 模组差异限制" + extra_txt
+        cands.append((int(key) if key.isdigit() else 9999, {
+            "pin": f"GPIO{key}", "reason": reason,
+            "evidence": _evidence_of(chip, key, c, adc_ok),
+        }))
+    cands.sort(key=lambda x: x[0])
+    why_not = {
+        "counts": counts,
+        "total": sum(counts.values()),
+        "examples": all_examples,
+        "by_category": by_category,
+    }
+    return [item for _, item in cands][:_MAX_CANDIDATES], why_not
 
-    tier0.sort(key=lambda x: x[0])
-    tier1.sort(key=lambda x: x[0])
-    return [item for _, item in (tier0 + tier1)][:_MAX_CANDIDATES]
+
+def _candidates(chip: str, occupied: Set[str],
+                need_adc: bool = False) -> List[dict]:
+    """兼容入口：只返回最多 3 个可输出 GPIO 候选。"""
+    return _candidates_and_exclusions(chip, occupied, need_adc)[0]
 
 
 def _no_candidate_text(chip: str, pin: str) -> str:
@@ -289,12 +353,18 @@ def advise(netlist: Dict[str, Any], chip: Optional[str] = None,
     chip = _chip_of(netlist, chip)
     pinmux = _pinmux_of(netlist or {}, chip)
     occupied = _occupied_keys(pinmux, chip)
+    occupied_nets: Dict[str, str] = {}
+    for row in pinmux:
+        key = _resolve_key(chip, row.get("chip_pin") or row.get("pin") or "")
+        if key and row.get("net"):
+            occupied_nets.setdefault(key, str(row["net"]))
     normalized = _normalize_violations(violations, chip, pinmux)
 
     advices: List[dict] = []
     for v in normalized:
         pin, kind, net, msg = v["pin"], v["kind"], v["net"], v["msg"]
-        cands = _candidates(chip, occupied, need_adc=(kind == "no_adc"))
+        cands, why_not = _candidates_and_exclusions(
+            chip, occupied, need_adc=(kind == "no_adc"), occupied_nets=occupied_nets)
         if cands:
             suggestion = (f"将 {net or '该网络'} 从 GPIO{pin} 改接到 {cands[0]['pin']}"
                           f"（{cands[0]['reason']}）")
@@ -308,6 +378,7 @@ def advise(netlist: Dict[str, Any], chip: Optional[str] = None,
             "reason": _reason_of_violation(chip, pin, kind, net, msg),
             "candidates": cands,
             "suggestion": suggestion,
+            "why_not": why_not,
         })
     return {
         "chip": chip,
@@ -360,6 +431,29 @@ def apply_advice(netlist: Dict[str, Any], advices: List[dict]) -> Dict[str, Any]
             if key in fixed:
                 row["chip_pin"] = fixed[key]
     return out
+
+
+def verify_advice(netlist: Dict[str, Any], chip: Optional[str] = None,
+                  violations: Any = None) -> Dict[str, Any]:
+    """建议 → 修正 → 网表级静态复验（仅静态，未编译未上板）。
+
+    复验口径与 ``_normalize_violations(None)`` 完全一致：NetlistParser 解析 pinmux →
+    datasheet.audit 过滤 ``_PIN_KINDS``，strapping 只在输出/双向时计违规。
+    不改动原网表，返回 before / after / fixed_count / note。
+    """
+    result = advise(netlist, chip, violations=violations)
+    chip = result["chip"]
+    fixed = apply_advice(netlist, result["advices"])
+    before = _normalize_violations(None, chip, _pinmux_of(netlist or {}, chip))
+    after = _normalize_violations(None, chip, _pinmux_of(fixed or {}, chip))
+    return {
+        "before": {"passed": not before, "violation_count": len(before),
+                   "violations": before},
+        "after": {"passed": not after, "violation_count": len(after),
+                  "violations": after},
+        "fixed_count": max(0, len(before) - len(after)),
+        "note": "仅静态复验，未编译未上板",
+    }
 
 
 def attach_suggestions(hits: List[dict], parsed: Dict[str, Any]) -> List[dict]:

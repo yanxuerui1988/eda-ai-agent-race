@@ -294,7 +294,9 @@ class Handler(BaseHTTPRequestHandler):
             self._json({"error": "还没有解析网表，请先调用 /api/parse（或点击「1 · 解析网表」）"}, 400)
             return
         chip = _one(qs, "chip") or parsed.get("chip") or ""
-        self._json(advisor.advise(netlist, chip or None))
+        result = advisor.advise(netlist, chip or None)
+        result["verification"] = advisor.verify_advice(netlist, chip or None)
+        self._json(result)
 
     def _api_generate(self, qs: Dict[str, list]) -> None:
         if not _begin_job("generate"):
@@ -483,6 +485,8 @@ class Handler(BaseHTTPRequestHandler):
             ],
             "errors": active_errors,
             "warnings": [w for s in stages for w in s.warnings],
+            "verification": advisor.verify_advice(
+                STATE.get("netlist") or parsed, parsed.get("chip") or None),
         }
         report_path = os.path.join(_tmpdir(), "report.html")
         render_report(result, parsed, report_path, {
@@ -901,6 +905,8 @@ UI_HTML = """<!DOCTYPE html>
   .advisor-head{display:flex;align-items:center;gap:10px;padding:8px 16px;
       border-bottom:1px solid #1b2d30;color:var(--accent);font-size:12.5px}
   .advisor-head .badge{margin-left:auto}
+  .adv-verify{padding:6px 16px;font-size:11.5px;color:var(--accent);
+      border-bottom:1px solid #1b2d30;background:#0b151a}
   .advisor-body{padding:8px 16px;display:grid;gap:8px}
   .adv-card{border:1px solid rgba(45,212,191,.28);border-radius:8px;
       background:#0b151a;padding:8px 10px;font-size:11.5px;line-height:1.55}
@@ -1075,6 +1081,14 @@ function renderAdvisor(d){
   head.appendChild(el('b', null, '整改建议（Pin Advisor）'));
   head.appendChild(el('span', 'badge bad', advices.length + ' 处引脚冲突'));
   box.appendChild(head);
+  if(d && d.verification){
+    var v = d.verification;
+    var b = v.before || {}, a = v.after || {};
+    if(b.violation_count !== undefined && a.violation_count !== undefined){
+      box.appendChild(el('div', 'adv-verify',
+        '建议前/后静态结果（未上板）：前 ' + b.violation_count + ' 条 → 后 ' + a.violation_count + ' 条'));
+    }
+  }
   var body = el('div', 'advisor-body');
   advices.forEach(function(a){
     var card = el('div', 'adv-card');
