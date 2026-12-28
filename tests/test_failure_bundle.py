@@ -453,7 +453,7 @@ def test_matrix_markdown_has_header_and_every_row(tmp_path):
     assert len(table) == mat["total"] + 2  # 表头 + 分隔行 + 每样本一行
     for row in mat["rows"]:
         assert row["case_id"] in md
-    assert "不当作全链 PASS" in md
+    assert "不当作全链通过" in md
 
 
 def test_cli_matrix_writes_file(tmp_path):
@@ -472,3 +472,24 @@ def test_commands_use_canonical_id_and_out_dir():
     assert "case2_siliconflow\"" not in cmds
     assert REPO.replace("\\", "/") not in cmds
     assert "<out_dir>" in cmds
+
+def test_matrix_scope_column_and_no_pass_word():
+    """矩阵必须带可复现范围列，且整张表不出现 PASS 字样（防被读成通过清单）。"""
+    from pinpilot import casepack_matrix
+
+    m = casepack_matrix.build_matrix(root=REPO)
+    rows = m["rows"]
+    assert rows and all(r.get("scope") for r in rows)
+    assert {r["scope"].split("（")[0] for r in rows} <= {"static_only", "needs_board", "unverified"}
+    md = casepack_matrix.matrix_markdown(m)
+    assert "PASS" not in md
+    assert "可复现范围" in md and "本表不是通过清单" in md
+
+
+def test_matrix_snapshot_is_fresh():
+    """入库快照必须等于实时派生结果：跑一次 CI 用的同一校验命令，必须 exit 0。"""
+    p = subprocess.run([sys.executable, os.path.join(REPO, "tools", "check_casepack_matrix.py")],
+                       cwd=REPO, capture_output=True, text=True,
+                       env={**os.environ, "PINPILOT_MOCK": "1"})
+    assert p.returncode == 0, p.stdout + p.stderr
+    assert "PASS" in p.stdout

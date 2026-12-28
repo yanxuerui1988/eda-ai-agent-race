@@ -850,7 +850,7 @@ def verify_replay(bundle: Dict[str, Any], actual: Dict[str, Any]) -> Dict[str, A
         # 名字里不出现 PASS：静态一致 ≠ 全链通过，避免被读成"样本已通过"
         static_stage = got_stages.get("static") or {}
         if bool(static_stage.get("ok")):
-            note = "静态阶段一致（compile/板端未重放，不作为全链 PASS）"
+            note = "静态阶段一致（compile/板端未重放，不作为全链通过）"
         else:
             note = "静态阶段复现了预期失败（compile/板端未重放，不作为全链失败结论）"
         return {"verdict": "STATIC_ONLY_MATCH", "diffs": [], "note": note}

@@ -530,7 +530,7 @@ esp32-pinpilot/
 
 | 想核验什么 | 直接看 / 直接跑 |
 |---|---|
-| 离线回归（无需 Key / 板子） | `PINPILOT_MOCK=1 python -m pytest tests -q`（条数以现跑为准；含材料一致性自检 8 条、引脚冲突自动整改建议 9 条、控制台与报告整改建议展示 4 条、约束/evidence 参数化 51 条、静态复验闭环 8 条、落盘审计 3 条、冻结口径护栏 1 条、网表 Diff 10 条、根因归并 10 条、机器可读契约 6 条、凭据只读审计 10 条、存档完整性 7 条、MCP 契约 9 条、环境指纹 6 条、统一诊断码 6 条、输出安全 10 条、复现索引 6 条、规则包 7 条、超时取消 14 条、失败复现包 21 条，共 312 passed；`python tools/check_materials.py` 13/13 项通过）；CI：`.github/workflows/ci.yml`（GitHub Actions 每次 push 跑同一条回归 + `python tools/make_rules_doc.py --check` + `python tools/check_materials.py` + `python tools/check_casepack_manifest.py`） |
+| 离线回归（无需 Key / 板子） | `PINPILOT_MOCK=1 python -m pytest tests -q`（条数以现跑为准；含材料一致性自检 8 条、引脚冲突自动整改建议 9 条、控制台与报告整改建议展示 4 条、约束/evidence 参数化 51 条、静态复验闭环 8 条、落盘审计 3 条、冻结口径护栏 1 条、网表 Diff 10 条、根因归并 10 条、机器可读契约 6 条、凭据只读审计 10 条、存档完整性 7 条、MCP 契约 9 条、环境指纹 6 条、统一诊断码 6 条、输出安全 10 条、复现索引 6 条、规则包 7 条、超时取消 14 条、失败复现包 21 条，共 314 passed；`python tools/check_materials.py` 13/13 项通过）；CI：`.github/workflows/ci.yml`（GitHub Actions 每次 push 跑同一条回归 + `python tools/make_rules_doc.py --check` + `python tools/check_materials.py` + `python tools/check_casepack_manifest.py`） |
 | 凭据/敏感信息有没有泄露 | `python -m pinpilot.cli audit --paths docs README.md tests pinpilot tools hil samples 目标验收表.md`（203 文件命中 0）；`tests/test_credential_audit.py`；README「凭据合规声明」 |
 | 运行存档有没有被改动 | `python -m pinpilot.cli runs --verify <run_id> --json`、`GET /api/run_verify?id=`、`pinpilot/runs.py::verify_run`、`tests/test_runs_integrity.py` |
 | 结果在什么环境跑的、怎么复现 | `python -m pinpilot.cli env --json`、`python -m pinpilot.cli runs --repro <run_id> --json`、`runs/<id>/env.json`、`GET /api/run?id=`（`env`/`repro_command`）、`tests/test_env_fingerprint.py` |

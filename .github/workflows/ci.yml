@@ -56,3 +56,5 @@ jobs:
         run: python tools/check_materials.py -v
       - name: Casepack manifest freshness
         run: python tools/check_casepack_manifest.py
+      - name: Casepack matrix freshness
+        run: python tools/check_casepack_matrix.py
