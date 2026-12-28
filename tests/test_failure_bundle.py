@@ -103,7 +103,10 @@ def test_unknown_and_ambiguous_case():
     amb = casepack.build_bundle("case3", root=REPO)
     assert amb["status"] == "ambiguous" and len(amb["candidates"]) > 1
     p = _cli(["reproduce", "--case", "no_such_case_xyz"])
-    assert p.returncode == 1 and "not_found" in p.stdout
+    assert p.returncode == 2 and "manifest id" in (p.stderr + p.stdout)
+    # 关键词搜索收敛为显式开关
+    p2 = _cli(["reproduce", "--case", "no_such_case_xyz", "--fuzzy"])
+    assert p2.returncode == 1 and "not_found" in p2.stdout
 
 
 def test_write_bundle_files(tmp_path):
@@ -169,7 +172,7 @@ def test_missing_code_binding_is_unverified():
 
 
 def test_cli_case_json_contract(tmp_path):
-    p = _cli(["reproduce", "--case", "case2_siliconflow", "--json"], cwd=tmp_path)
+    p = _cli(["reproduce", "--case", "case2_hil_esp12f_siliconflow", "--json"], cwd=tmp_path)
     assert p.returncode == 0, p.stderr
     data = json.loads(p.stdout)
     assert data["schema_version"] == "1" and data["status"] == "ok"
@@ -219,12 +222,12 @@ def test_cli_check_exit_codes(tmp_path):
     b = casepack.build_bundle("case2_siliconflow", root=REPO)
     ok = tmp_path / "actual.json"
     ok.write_text(json.dumps(_actual_from(b), ensure_ascii=False), encoding="utf-8")
-    p = _cli(["reproduce", "--case", "case2_siliconflow", "--check", str(ok)])
+    p = _cli(["reproduce", "--case", "case2_hil_esp12f_siliconflow", "--check", str(ok)])
     assert p.returncode == 0 and "PASS" in p.stdout
     bad = tmp_path / "bad.json"
     bad.write_text(json.dumps(_actual_from(b, code_sha256="1" * 64), ensure_ascii=False),
                    encoding="utf-8")
-    p2 = _cli(["reproduce", "--case", "case2_siliconflow", "--check", str(bad)])
+    p2 = _cli(["reproduce", "--case", "case2_hil_esp12f_siliconflow", "--check", str(bad)])
     assert p2.returncode == 1 and "mismatch" in p2.stdout
 
 def test_manifest_freshness_tool():
@@ -248,3 +251,27 @@ def test_verify_replay_stricter_fields():
     # 失败阶段不同 = mismatch
     st = _actual_from(b, failing_stage="compile")
     assert casepack.verify_replay(b, st)["verdict"] == "mismatch"
+
+def test_verify_replay_rejects_unbound_actual(tmp_path):
+    """缺口A：actual 不自报三哈希时不得判 PASS。"""
+    b = casepack.build_bundle("case2_hil_esp12f_siliconflow", root=REPO)
+    naked = _actual_from(b)
+    for k in ("rulepack_hash", "code_sha256", "netlist_sha256"):
+        naked.pop(k, None)
+    res = casepack.verify_replay(b, naked)
+    assert res["verdict"] == "unverified" and "未声明绑定" in res["note"]
+    f = tmp_path / "naked.json"
+    f.write_text(json.dumps(naked, ensure_ascii=False), encoding="utf-8")
+    p = _cli(["reproduce", "--case", "case2_hil_esp12f_siliconflow", "--check", str(f)],
+             cwd=REPO)
+    assert p.returncode == 1
+
+
+def test_verify_replay_rule_set_equality():
+    """多出规则编号同样算 mismatch（不只查缺失）。"""
+    b = casepack.build_bundle("case3_zhipu", root=REPO)
+    a = _actual_from(b)
+    a["stages"][0]["errors"].append("[C99] extra")
+    res = casepack.verify_replay(b, a)
+    assert res["verdict"] == "mismatch"
+    assert any("多出" in d for d in res["diffs"])

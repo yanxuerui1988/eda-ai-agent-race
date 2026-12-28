@@ -84,7 +84,8 @@ def _report_candidates(case_id: str, root: str) -> List[str]:
     return out
 
 
-def resolve_case(case_id: str, root: Optional[str] = None) -> Dict[str, Any]:
+def resolve_case(case_id: str, root: Optional[str] = None,
+                 fuzzy: bool = True) -> Dict[str, Any]:
     """定位样本：先看运行存档，再看板端报告；允许直接传 .json 路径。
 
     返回 status: ok / not_found / ambiguous。
@@ -121,6 +122,12 @@ def resolve_case(case_id: str, root: Optional[str] = None) -> Dict[str, Any]:
         return {"status": "ok", "kind": "run", "path": meta,
                 "candidates": [], "note": ""}
 
+    if not fuzzy:
+        mani_ids = sorted((load_manifest(root).get("cases") or {}).keys())
+        return {"status": "not_found", "kind": "", "path": "", "candidates": [],
+                "note": ("不是 manifest id / 报告路径：{}；"
+                         "reproduce --manifest 可列出 {} 个 id"
+                         "（确需关键词搜索请加 --fuzzy）").format(cid, len(mani_ids))}
     cands = _report_candidates(cid, root)
     if len(cands) == 1:
         return {"status": "ok", "kind": "hil_report", "path": cands[0],
@@ -352,10 +359,10 @@ def _verdict(ok: bool, failing: str, stages: List[Dict[str, Any]]) -> str:
 
 
 def build_bundle(case_id: str, root: Optional[str] = None,
-                 static_only: bool = False) -> Dict[str, Any]:
+                 static_only: bool = False, fuzzy: bool = True) -> Dict[str, Any]:
     """派生失败复现包；找不到样本时返回 status=not_found/ambiguous（结构可读，不抛异常）。"""
     root = root or REPO_ROOT
-    resolved = resolve_case(case_id, root)
+    resolved = resolve_case(case_id, root, fuzzy=fuzzy)
     if resolved["status"] != "ok":
         return {
             "schema_version": SCHEMA_VERSION,
@@ -749,6 +756,13 @@ def verify_replay(bundle: Dict[str, Any], actual: Dict[str, Any]) -> Dict[str, A
     if not bind.get("rulepack_hash") or not bind.get("code_sha256"):
         return {"verdict": "unverified", "diffs": [],
                 "note": "复现包缺重放绑定，无法判定一致性"}
+    # 缺口A：actual 必须自报三哈希，否则无从证明"跑的就是这份样本"
+    need = [k for k in ("rulepack_hash", "code_sha256", "netlist_sha256")
+            if bind.get(k)]
+    lack = [k for k in need if not str(actual.get(k) or "")]
+    if lack:
+        return {"verdict": "unverified", "diffs": [],
+                "note": "重放结果未声明绑定：" + ",".join(lack) + "（不得据未绑定结果判 PASS）"}
     rp = str(actual.get("rulepack_hash") or "")
     if rp and rp != bind["rulepack_hash"]:
         return {"verdict": "rulepack_mismatch", "diffs": [f"rulepack {rp[:12]} != {bind['rulepack_hash'][:12]}"],
@@ -777,8 +791,13 @@ def verify_replay(bundle: Dict[str, Any], actual: Dict[str, Any]) -> Dict[str, A
             diffs.append(f"{name}: skipped {got['skipped']} != {want['skipped']}")
     got_rules = set(_rule_ids([got_stages[k] for k in got_stages]))
     want_rules = set((bundle.get("diagnostics") or {}).get("rule_ids") or [])
-    if want_rules and not want_rules.issubset(got_rules):
-        diffs.append("规则编号缺失：" + ",".join(sorted(want_rules - got_rules)))
+    if want_rules != got_rules:
+        lack_r = sorted(want_rules - got_rules)
+        more_r = sorted(got_rules - want_rules)
+        if lack_r:
+            diffs.append("规则编号缺失：" + ",".join(lack_r))
+        if more_r:
+            diffs.append("规则编号多出：" + ",".join(more_r))
     # 告警条数也要一致：同一份代码+同一规则包下静态告警应可复现
     for name, want in want_stages.items():
         gw, ww = len(got_stages[name]["warnings"]), len(want["warnings"])

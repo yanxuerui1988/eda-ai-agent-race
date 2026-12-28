@@ -486,8 +486,19 @@ def cmd_reproduce(args) -> int:
     if getattr(args, "case", ""):
         from . import casepack
         root = getattr(args, "root", "") or None
+        if not getattr(args, "fuzzy", False):
+            cid = args.case
+            mani_ids = (casepack.load_manifest(root).get("cases") or {})
+            looks_path = cid.lower().endswith(".json") or os.path.isdir(
+                os.path.join(root or ".", "runs", cid))
+            if cid not in mani_ids and not looks_path:
+                print(f"[PinPilot] 只接受 manifest id（{len(mani_ids)} 个，"
+                      f"reproduce --manifest 查看）；关键词搜索请加 --fuzzy",
+                      file=sys.stderr)
+                return 2
         bundle = casepack.build_bundle(args.case, root=root,
-                                       static_only=bool(getattr(args, "static", False)))
+                                       static_only=bool(getattr(args, "static", False)),
+                                       fuzzy=bool(getattr(args, "fuzzy", False)))
         out_dir = getattr(args, "out", "")
         if out_dir:
             written = casepack.write_bundle(bundle, out_dir)
@@ -788,6 +799,8 @@ def build_parser() -> argparse.ArgumentParser:
     sp_rep2.add_argument("--json", action="store_true", help="输出完整 JSON（schema_version=1）")
     sp_rep2.add_argument("--case", default="",
                          help="失败复现包：runs/ 存档 id 或 docs/report_*.json 关键词（如 case2_siliconflow）")
+    sp_rep2.add_argument("--fuzzy", action="store_true",
+                         help="允许关键词搜索（默认只接受 manifest id 或报告路径）")
     sp_rep2.add_argument("--static", action="store_true",
                          help="配合 --case：只声明静态/编译可重放部分（板端阶段仍标需硬件）")
     sp_rep2.add_argument("--out", default="",
