@@ -107,6 +107,14 @@ class Run:
             "model": model, "goal": goal, "source": source, "commit": _git_commit(),
         })
         run.save()
+        # 环境指纹 + 可复现命令随存档落盘（采集失败不影响主流程）
+        try:
+            from . import envfp
+            payload = envfp.collect()
+            payload["repro_command"] = envfp.repro_command(run.meta)
+            run.write("env.json", payload)
+        except Exception:  # noqa: BLE001
+            pass
         return run
 
     @classmethod
@@ -260,6 +268,21 @@ def verify_run(run_id: str, root: Optional[str] = None) -> Dict[str, Any]:
     else:
         out["status"] = "ok"
     return out
+
+
+def read_env(run_id: str, root: Optional[str] = None) -> Optional[Dict[str, Any]]:
+    """读取存档的 env.json（环境指纹 + 可复现命令）；旧存档无该文件返回 None。"""
+    if not _ID_RE.match(run_id or ""):
+        return None
+    path = os.path.join(root or runs_root(), run_id, "env.json")
+    if not os.path.isfile(path):
+        return None
+    try:
+        with open(path, encoding="utf-8") as fh:
+            obj = json.load(fh)
+        return obj if isinstance(obj, dict) else None
+    except (OSError, json.JSONDecodeError):
+        return None
 
 
 def record_advice(payload: Dict[str, Any], chip: str = "") -> Dict[str, Any]:

@@ -24,7 +24,7 @@ from .viz import render_pinmap
 from .report import render_report
 from .server import serve
 from .repair import run_with_repair
-from .runs import Run, list_runs, summarize, verify_run
+from .runs import Run, list_runs, read_env, summarize, verify_run
 
 
 def _load_netlist(args) -> dict:
@@ -265,11 +265,13 @@ def cmd_report(args) -> int:
     verifier = Verifier(port=args.port, expect_tag=args.tag)
     result = verifier.verify(code, parsed, args.code)
     out = args.out or "report.html"
+    from . import envfp
     meta = {
         "netlist": args.project or args.netlist or "—",
         "code": args.code,
         "port": args.port or "未指定",
         "arduino_cli": os.getenv("ARDUINO_CLI", "arduino-cli（从 PATH 查找）"),
+        "env_fingerprint": envfp.summary_line(),
     }
     stats = render_report(result, parsed, out, meta)
     print(f"[PinPilot] 体检报告已生成: {stats['out']}")
@@ -396,7 +398,82 @@ def cmd_audit(args) -> int:
     return 0 if result["passed"] else 1
 
 
+def cmd_env(args) -> int:
+    """打印运行环境指纹（Python/OS/arduino-cli/commit/是否 mock；不输出任何 Key 值）。"""
+    from . import envfp
+
+    env = envfp.collect()
+    if getattr(args, "json", False):
+        print(json.dumps(env, ensure_ascii=False, indent=2))
+        return 0
+    print(f"[PinPilot] 环境指纹：{envfp.summary_line(env)}")
+    print(f"  PinPilot 版本: {env['pinpilot_version']}")
+    print(f"  Python: {env['python']['implementation']} {env['python']['version']}")
+    print(f"  系统: {env['os']['system']} {env['os']['release']} ({env['os']['machine']})")
+    cli = env["arduino_cli"]
+    print(f"  arduino-cli: {cli['version'] or ('已找到 ' + cli['path'] if cli['found'] else '未检测')}")
+    print(f"  mock 模式: {'是' if env['mock_mode'] else '否'}")
+    print(f"  已配置环境变量名: {', '.join(env['env_names']) or '无'}")
+    print(f"  （{env['note']}）")
+    return 0
+
+
+def cmd_diagnostics(args) -> int:
+    """统一诊断码字典：列全部或按 --code 查单条（schema_version=1）。"""
+    from . import diagnostics
+
+    code = getattr(args, "code", "") or ""
+    if code:
+        entry = diagnostics.describe(code)
+        if not entry:
+            print(f"[PinPilot] 未收录诊断码: {code}", file=sys.stderr)
+            return 2
+        if getattr(args, "json", False):
+            print(json.dumps({"schema_version": diagnostics.SCHEMA_VERSION, **entry},
+                             ensure_ascii=False, indent=2))
+        else:
+            print(f"[PinPilot] {entry['code']}（{entry['category']}/{entry['severity']}）")
+            print(f"  处理建议: {entry['hint']}")
+        return 0
+    cat = diagnostics.catalog()
+    if getattr(args, "json", False):
+        print(json.dumps(cat, ensure_ascii=False, indent=2))
+        return 0
+    print(f"[PinPilot] 统一诊断码字典（{cat['count']} 条）")
+    for item in cat["codes"]:
+        print(f"  {item['code']:<20} {item['category']:<10}{item['severity']:<6}{item['hint']}")
+    return 0
+
+
 def cmd_runs(args) -> int:
+    repro_id = getattr(args, "repro", "")
+    if repro_id:
+        from . import envfp
+        run = Run.load(repro_id)
+        if not run:
+            res = {"schema_version": "1", "run_id": repro_id, "status": "not_found",
+                   "repro_command": "", "env": None, "note": "未找到存档"}
+            if getattr(args, "json", False):
+                print(json.dumps(res, ensure_ascii=False, indent=2))
+            else:
+                print(f"[PinPilot] 未找到存档：{repro_id}", file=sys.stderr)
+            return 2
+        env = read_env(run.id)
+        status = "ok" if env else "unverified"
+        cmd = (env or {}).get("repro_command") or envfp.repro_command(run.meta)
+        note = ("环境指纹已记录（仅记录不保证跨机等价；跨机复现需同工具链版本与同实物板）"
+                if env else "旧存档无 env.json：环境指纹未记录，复现命令由 meta 推导，不保证等价")
+        res = {"schema_version": "1", "run_id": run.id, "status": status,
+               "repro_command": cmd, "env": env, "note": note}
+        if getattr(args, "json", False):
+            print(json.dumps(res, ensure_ascii=False, indent=2))
+        else:
+            print(f"[PinPilot] 存档 runs/{run.id} 环境指纹：{'已记录' if env else '未记录（旧存档）'}")
+            if env:
+                print(f"  {envfp.summary_line(env)}")
+            print(f"  复现命令：{cmd}")
+            print(f"  （{note}）")
+        return 0
     verify_id = getattr(args, "verify", "")
     if verify_id:
         res = verify_run(verify_id)
@@ -519,6 +596,17 @@ def build_parser() -> argparse.ArgumentParser:
                           help="输出完整 JSON（schema_version=1，命中仅含脱敏行）")
     sp_audit.set_defaults(func=cmd_audit)
 
+    sp_env = sub.add_parser("env", help="打印运行环境指纹与复现边界（不输出任何 Key 值）")
+    sp_env.add_argument("--json", action="store_true",
+                        help="输出完整 JSON（schema_version=1）")
+    sp_env.set_defaults(func=cmd_env)
+
+    sp_diag = sub.add_parser("diagnostics", help="统一诊断码字典（CLI/API/MCP/报告一致）")
+    sp_diag.add_argument("--code", default="", help="查单条诊断码，如 E_INPUT_MISSING")
+    sp_diag.add_argument("--json", action="store_true",
+                         help="输出完整 JSON（schema_version=1）")
+    sp_diag.set_defaults(func=cmd_diagnostics)
+
     sp_pin = sub.add_parser("pins", help="查芯片手册：引脚能力 / 按需求找脚")
     sp_pin.add_argument("--chip", default="", help="芯片型号；留空列出已收录芯片")
     sp_pin.add_argument("--pin", default="", help="查单颗脚，如 GPIO43")
@@ -549,7 +637,9 @@ def build_parser() -> argparse.ArgumentParser:
     sp_runs.add_argument("--open", default="", help="展开某次存档：目录、产物清单、阶段时间线")
     sp_runs.add_argument("--verify", default="",
                          help="校验某次存档完整性（sha256 manifest）：ok / mismatch / missing / unverified")
-    sp_runs.add_argument("--json", action="store_true", help="配合 --verify 输出 JSON")
+    sp_runs.add_argument("--repro", default="",
+                         help="打印某次存档的环境指纹与可复现命令（旧存档标 unverified）")
+    sp_runs.add_argument("--json", action="store_true", help="配合 --verify / --repro 输出 JSON")
     sp_runs.set_defaults(func=cmd_runs)
 
     return p

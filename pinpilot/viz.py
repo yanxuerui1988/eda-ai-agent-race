@@ -300,7 +300,8 @@ def _build_svg(parsed: Dict[str, Any], issues: List[Dict[str, Any]]) -> str:
             "risk": top["msg"] if top else "",
             "level": top["level"] if top else "",
         })
-    add(f'<script id="pindata" type="application/json">{json.dumps(payload, ensure_ascii=False)}</script>')
+    from .safety import json_for_script
+    add(f'<script id="pindata" type="application/json">{json_for_script(payload)}</script>')
     return "\n".join(parts)
 
 
@@ -453,21 +454,26 @@ def build_html(parsed: Dict[str, Any], issues: List[Dict[str, Any]],
     svg.classList.remove('dim');
   }
 
+  function eh(v){
+    return String(v == null ? '' : v).replace(/[&<>"']/g, function(c){
+      return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c];
+    });
+  }
   function showDetail(idx){
     var d = data[idx];
     if(!d){ return; }
     detail.innerHTML =
       '<dl>' +
-      '<dt>网表网络</dt><dd>' + d.net + '</dd>' +
-      '<dt>芯片引脚</dt><dd>' + d.pin + '</dd>' +
-      '<dt>元件</dt><dd>' + (d.component || '—') + '</dd>' +
-      '<dt>外设</dt><dd>' + ((d.peripheral || '—') +
+      '<dt>网表网络</dt><dd>' + eh(d.net) + '</dd>' +
+      '<dt>芯片引脚</dt><dd>' + eh(d.pin) + '</dd>' +
+      '<dt>元件</dt><dd>' + eh(d.component || '—') + '</dd>' +
+      '<dt>外设</dt><dd>' + eh((d.peripheral || '—') +
         (d.peripheral_model ? '（' + d.peripheral_model + '）' : '')) + '</dd>' +
-      '<dt>推断功能</dt><dd>' + d.function + '</dd>' +
-      '<dt>方向</dt><dd>' + d.direction + '</dd>' +
+      '<dt>推断功能</dt><dd>' + eh(d.function) + '</dd>' +
+      '<dt>方向</dt><dd>' + eh(d.direction) + '</dd>' +
       '<dt>风险</dt><dd style="color:' +
       (d.level === 'error' ? '#f85149' : (d.level === 'warn' ? '#d29922' : '#7d8590')) + '">' +
-      (d.risk || '无') + '</dd>' +
+      eh(d.risk || '无') + '</dd>' +
       '</dl>';
   }
 

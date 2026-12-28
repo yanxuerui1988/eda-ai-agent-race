@@ -239,6 +239,13 @@ def _structured(ok: bool, tool: str, code: str = "", payload: Any = None,
         sc["result"] = payload
     else:
         sc["error"] = error
+        from . import diagnostics
+        diag = diagnostics.from_legacy(sc["error_code"], detail=str(error or ""))
+        sc["diagnostic"] = {
+            "code": diag["code"], "category": diag["category"],
+            "severity": diag["severity"], "hint": diag["hint"],
+            "legacy_code": diag.get("legacy_code", sc["error_code"]),
+        }
     return sc
 
 

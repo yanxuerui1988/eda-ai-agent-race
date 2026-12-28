@@ -29,7 +29,7 @@ def test_run_roundtrip(tmp_path, monkeypatch):
 
     assert meta["ok"] is False
     assert meta["stages_count"] == 2
-    assert set(meta["artifacts"]) == {"code.ino", "parsed.json"}
+    assert set(meta["artifacts"]) == {"env.json", "code.ino", "parsed.json"}
 
     # 重新载入：结论、阶段、产物都要能读回来
     back = Run.load(run.id)

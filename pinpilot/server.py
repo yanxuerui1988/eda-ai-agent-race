@@ -43,7 +43,8 @@ from .matrix import build_html as build_matrix_html
 from .netlist_parser import NetlistParser
 from .report import render_report
 from .repair import build_repair_prompt, guard_repair, guard_retry_block, parse_stage_logs
-from .runs import Run, list_runs, runs_root, summarize, verify_run
+from .runs import Run, list_runs, read_env, runs_root, summarize, verify_run
+from .safety import is_safe_artifact_name
 from .verifier import Verifier
 from .viz import render_pinmap
 
@@ -742,12 +743,17 @@ class Handler(BaseHTTPRequestHandler):
         if not run:
             self._json({"error": "未找到该存档"}, 404)
             return
+        env = read_env(run.id)
+        from . import envfp
+        repro = (env or {}).get("repro_command") or envfp.repro_command(run.meta)
         self._json({
             "meta": run.meta,
             "dir": run.dir,
             "code": run.read("code.ino") or "",
             "prompt": run.read("prompt.txt") or "",
             "integrity": verify_run(run.id),
+            "env": env,
+            "repro_command": repro,
         })
 
     def _api_run_verify(self, qs: Dict[str, list]) -> None:
@@ -761,8 +767,13 @@ class Handler(BaseHTTPRequestHandler):
 
     def _api_run_file(self, qs: Dict[str, list]) -> None:
         """按存档 id + 产物名取原始文件（引脚图 / 体检报告 / 代码 / 串口日志）。"""
+        raw_name = _one(qs, "name")
+        if raw_name and not is_safe_artifact_name(raw_name):
+            self._json({"error": f"非法产物名（拒绝路径穿越）: {raw_name}",
+                        "error_code": "E_ARTIFACT_MISSING"}, 400)
+            return
         run = Run.load(_one(qs, "id"))
-        name = os.path.basename(_one(qs, "name"))
+        name = raw_name
         if not run or not name:
             self._json({"error": "缺少 id 或 name 参数"}, 404)
             return

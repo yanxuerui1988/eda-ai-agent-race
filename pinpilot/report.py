@@ -167,8 +167,12 @@ def _stage_card(idx: int, stage: Dict[str, Any], advisor_html: str = "") -> str:
     log = (stage.get("log") or "").strip()
     log_html = ""
     if log:
+        from .safety import truncate_log
+        cut = truncate_log(log, 4000)
+        notice = ('<p class="log-note">日志已截断，仅保留末尾；完整原文见存档 runs/&lt;id&gt;/ 或原始日志文件。</p>'
+                  if cut["truncated"] else "")
         log_html = ('<details class="log"><summary>原始输出</summary>'
-                    f'<pre>{_esc(log[-4000:])}</pre></details>')
+                    f'{notice}<pre>{_esc(cut["text"])}</pre></details>')
     warns = [w for w in (stage.get("warnings") or []) if w]
     warn_html = ""
     if warns:
@@ -239,6 +243,7 @@ def build_html(result: Dict[str, Any], parsed: Dict[str, Any],
         ("占用引脚", pin_list or "—"),
         ("arduino-cli", meta.get("arduino_cli", "未检测")),
         ("串口", meta.get("port", "未指定（烧录/串口环节跳过）")),
+        ("环境指纹", meta.get("env_fingerprint") or "未记录"),
         ("生成时间", stamp),
     ]
     info_html = "".join(
@@ -296,6 +301,7 @@ def build_html(result: Dict[str, Any], parsed: Dict[str, Any],
   .log summary{{cursor:pointer;color:var(--muted)}}
   .log pre{{white-space:pre-wrap;background:#0d1420;border:1px solid var(--line);
            border-radius:8px;padding:10px;color:#9aa4b2;max-height:240px;overflow:auto}}
+  .log-note{{margin:8px 0 4px;color:var(--warn);font-size:11.5px}}
   .cols{{display:grid;grid-template-columns:minmax(0,1.2fr) minmax(0,1fr);
         gap:16px;padding:20px 32px 32px}}
   .panel{{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:18px}}
@@ -367,6 +373,7 @@ def build_html(result: Dict[str, Any], parsed: Dict[str, Any],
   「跳过」表示该环节依赖的环境缺失（未装 arduino-cli、未指定串口），如实标注，不按通过计。
   静态校验由规则库（pinpilot/rules.py，编号见 docs/规则库.md）执行：红色阻断项 == error 级，黄色提示项 == warn 级（不阻断）。
   引脚编号必须来自网表，模型自行编造的引脚会被当场拦下。
+  环境指纹仅记录不保证：跨机复现需同工具链版本与同实物板，未保证结果等价。
 </footer>
 </body>
 </html>

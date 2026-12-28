@@ -25,11 +25,11 @@ def test_finish_writes_manifest_and_verify_ok(monkeypatch, tmp_path):
     run = _make_run(monkeypatch, tmp_path)
     manifest = json.loads((tmp_path / run.id / "manifest.json").read_text(encoding="utf-8"))
     assert manifest["schema_version"] == "1" and manifest["algo"] == "sha256"
-    assert set(manifest["files"]) == {"code.ino", "parsed.json"}
+    assert set(manifest["files"]) == {"env.json", "code.ino", "parsed.json"}
     res = verify_run(run.id)
-    assert res["status"] == "ok" and res["checked"] == 2
+    assert res["status"] == "ok" and res["checked"] == 3
     assert res["mismatched"] == [] and res["missing"] == []
-    assert res["files"] == {"code.ino": "ok", "parsed.json": "ok"}
+    assert res["files"] == {"env.json": "ok", "code.ino": "ok", "parsed.json": "ok"}
 
 
 def test_tamper_one_byte_detected(monkeypatch, tmp_path):

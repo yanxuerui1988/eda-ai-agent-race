@@ -52,7 +52,7 @@ def test_record_meta_entry_and_stage(tmp_path, monkeypatch):
     assert back.meta["entry"] == "advise"
     assert back.meta["chip"] == "esp32s3"
     assert "静态复验 1 → 0" in back.meta["goal"]
-    assert back.meta["artifacts"] == ["advice.json"]
+    assert back.meta["artifacts"] == ["env.json", "advice.json"]
     assert back.meta["stages"][0]["name"] == "advise"
     assert back.meta["stages"][0]["status"] == "pass"
     assert back.meta["ok"] is True

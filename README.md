@@ -70,7 +70,7 @@
 | 上板 · 模型产物（Case3，ESP-01 模组，COM4） | **5 家全部上板尝试：2 家四阶段全 PASS（仅握手标记）/ 2 家串口 FAIL / 1 家静态 + 编译 FAIL 未烧录**：**DeepSeek**（12-25）static 0.01s / compile 13.59s / upload 26.93s / serial 0.53s；**siliconflow**（12-26 下午）static 0.01s / compile 24.27s / upload 27.04s / serial 0.27s，均回读 `PINPilot_OK:AT`；**moonshot** static 0.01 / compile 15.96 / upload 27.22 / serial FAIL 15.48s（15.0s 内未收到标记；只在 `doJoin()` 返回 true 后打印，自己发 AT 等 OK 等不到）；**zhipu** static FAIL 2 条（GPIO0 不在网表允许脚、对 UART0 脚 `pinMode(1)`）+ compile 68.87 / upload 27.68 / serial FAIL 15.43s（`pinMode(1, OUTPUT)` 后又 `SoftwareSerial(0,1)` 占用 UART0 TX，把 Serial 标记弄没）；**qwen** static FAIL（把 GPIO2 当脚号）+ compile FAIL 7.31s（`'GPIO2' was not declared in this scope`），未烧录。**边界**：全链 PASS 只证明上板握手标记，不算真 AT 配网成功；烧录前 COM4 实测 `AT+GMR` = 1.7.5.0 / SDK 3.0.5(b29dcd3) / Bin 1.7.5，`hil_case3` 会覆盖烧写，故为各产物自身上板测试 | `docs/report_case3_hil_esp01.json`、`docs/report_case3_hil_esp01_{siliconflow,moonshot,zhipu,qwen}.json` / `.html`、`tools/hil_case3.py`、`docs/真机实测记录.md` 第十五节 |
 | 上板 · 真 AT 配网（官方 AT 1.7.5.0 + 外部主控；PC 版与 ESP32-Classic MCU 板版各 1 项 PASS） | **2 项 PASS**：① 外部主控＝本机 USB-UART（`tools/at_case3_real.py`，ESP-01 模组）：`AT+CWMODE=1` → `AT+CWJAP` 6.07s（`WIFI CONNECTED` + `WIFI GOT IP` + `OK`）→ `STAIP 192.168.1.252` → `PINPilot_OK:AT`；② 外部主控＝**ESP32-Classic（ESP32-D0WD-V3）MCU 开发板**（UART2 GPIO22←ESP-12F TX / GPIO23→ESP-12F RX，`hil/at_host_esp32/` + `tools/at_case3_real_mcu.py --variant esp32`，被控 ESP-12F / 4MB / MAC `50:02:91:7b:8f:99`）：`AT+CWMODE=1` → `AT+CWJAP` 5.90s（`WIFI CONNECTED` + `WIFI GOT IP` + `OK`）→ `STAIP 192.168.1.4` → `PINPilot_OK:AT`（2026-12-26）。**跑的是官方 AT 固件，不冒充模型产物**；ESP32-S3 当主控的固件与驱动已入库、**板端未复测** | `docs/report_case3_at_real.json` / `.html`、`docs/report_case3_at_real_mcu_esp32.json` / `.html`、`tools/at_case3_real.py`、`tools/at_case3_real_mcu.py`、`hil/at_host_esp32/`、`hil/at_host_esp32s3/` |
 | 上板 · 8 脚全外设（ESP32-S3）+ 真实开源工程 | **PASS**：小智 8 脚 I2C `0x3C` + 麦 RMS + 喇叭音调 + `PINPILOT_8PIN_OK`（9 阶段 529.8 s）；真实开源工程四项 PASS（static 0.00 / compile 74.99 / upload 8.49 / serial 0.59 s） | `docs/pinmap_xiaozhi_8pin.html`、`hil/xiaozhi_8pin_test/`、`docs/report_yuzuki_esp32s3.html` |
-| 离线回归 | **230 项全过**（`PINPILOT_MOCK=1 pytest tests -q`） | 本地一条命令 |
+| 离线回归 | **252 项全过**（`PINPILOT_MOCK=1 pytest tests -q`） | 本地一条命令 |
 | 修复守门是否真拦 | **3/3 符合预期**（删无关宏→拦、换引脚实参→拦、只改报错符号→放行） | `docs/guard_evidence.txt`（`python tools/guard_demo.py`） |
 
 > 一句话：**网表给假设，编译给门槛，板子给判据；串口回读才算完。** 不承诺模型照网表写；承诺偏离可发现、失败可回灌、整链 PASS 只能由串口回读产生。我们不把三层的数字混着报。
@@ -117,14 +117,17 @@ PinPilot 把**工程网表作为 AI 上下文**，把**实物板作为验证终�
 - ✅ 本地 Web 控制台：`serve` 子命令起一个只监听回环地址的控制台，浏览器里点四步走完「解析 → 生成 → 编译烧录 → 串口回读 → 结构化错误回灌自动修复」，进度与日志实时推送（SSE），零前端框架、零外网依赖；支持历史存档「一键复跑」与并发任务保护；静态校验有引脚冲突时直接显示「整改建议（Pin Advisor）」
 - ✅ 内置芯片手册约束：4 款芯片的引脚能力（ADC 通道 / DAC / 触摸 / strapping / 保留脚 / 固定功能）落成本地 JSON，生成前作为硬约束注入 prompt，生成后逐脚审计；「把 LED 接到 U0TXD 上」这类会导致串口哑掉的工程，编译前就被拦下
 - ✅ 结构化错误回灌：验证不通过时不把整段日志甩给模型，而是拆成「错误类别 + 文件:行:列 + 报错原文 + 出错那行源码」再回灌，只让它修这些错；修复后重验，直到通过或到轮数上限
-- ✅ **MCP 工具服务（工具生态）**：`python -m pinpilot.mcp_server` 起一个 MCP（Model Context Protocol）stdio 服务，把 `parse / generate / verify / pins` 四个能力暴露给任意支持 MCP 的 AI 客户端（Claude Desktop、Cursor、各类 Agent 宿主），**零第三方依赖**（自实现换行分隔 JSON-RPC 2.0）；**响应契约**：保留旧字段 `content` / `isError`，新增 `structuredContent`（`schema_version="1"`、`tool`、`ok`、`error_code`（`MISSING_INPUT` / `NETLIST_READ_FAILED` / `CODE_READ_FAILED` / `UNKNOWN_TOOL` / `INVALID_ARGUMENTS` / `INTERNAL_ERROR`）、成功带 `result`、失败带 `error`）；自检 `python tools/mcp_smoke.py` 9 步全通过，记录 `docs/mcp_smoke.txt`
+- ✅ **MCP 工具服务（工具生态）**：`python -m pinpilot.mcp_server` 起一个 MCP（Model Context Protocol）stdio 服务，把 `parse / generate / verify / pins` 四个能力暴露给任意支持 MCP 的 AI 客户端（Claude Desktop、Cursor、各类 Agent 宿主），**零第三方依赖**（自实现换行分隔 JSON-RPC 2.0）；**响应契约**：保留旧字段 `content` / `isError`，新增 `structuredContent`（`schema_version="1"`、`tool`、`ok`、`error_code`（`MISSING_INPUT` / `NETLIST_READ_FAILED` / `CODE_READ_FAILED` / `UNKNOWN_TOOL` / `INVALID_ARGUMENTS` / `INTERNAL_ERROR`）、成功带 `result`、失败带 `error`，失败响应另附 `diagnostic`（统一诊断码 `code/category/severity/hint/legacy_code`））；自检 `python tools/mcp_smoke.py` 9 步全通过，记录 `docs/mcp_smoke.txt`
 - ✅ **修复守门（两层）**：回灌稿还要过确定性检查——抽出修复前后的 `#define`、外设初始化调用（`pinMode / Wire.begin / SPI.begin / Serial*.begin / ledc* / WiFi.begin`）**及其引脚实参**，两类都判违规：① 删掉与报错无关的符号；② 函数还在但引脚实参被换号（`Wire.begin(41,42)` → `Wire.begin(4,5)`，编译能过、硬件静默失效）。违规模一次、带硬约束重出一稿，仍违规则拒绝应用、保留上一版（宁可继续失败，也不交付少一截的固件）。不到语义级：逻辑/时序被改坏仍靠编译 + 串口回读兜底
 - ✅ **静态规则库 34 条（编号可查、逐条单测）**：`pinpilot/rules.py` 把静态校验收成一张表——**代码约定 C01–C19**（符号化引脚宏、`pinMode(GPIO2…)`、混用 ESP-IDF API、对 UART0 脚做 GPIO、仅输入脚当输出/PWM、`analogRead` 无 ADC 脚、打印标记前 `Serial.begin`/`delay`/延时超串口窗口、两宏同脚、宏重定义…）、**网表/手册 N01–N14**（不存在的脚、Flash/PSRAM 保留脚、UART0 固定脚被占、仅输入当输出、需要采样却无 ADC、strapping、模组差异、网表同脚重复、I2C SDA=SCL、UART TX=RX、ADC2+Wi-Fi 互斥…）、**交叉 X01**（网表外设脚没在生成代码里出现——case1 五家都没用 GPIO15 就是它抓的）。`error` 19 条阻断、`warn` 15 条只提示，编号与依据全表见 `docs/规则库.md`（`python tools/make_rules_doc.py` 从代码生成，不手写）
 - ✅ **引脚冲突自动整改建议（Pin Advisor）**：`pinpilot/advisor.py` 复用芯片手册 `caps/find` 与引脚复用表，对 strapping 脚被当输出、仅输入脚被驱动、保留/不存在脚、UART0 等固定功能被占等违规给出违规脚、原因一句话与最多 3 个推荐替代脚（普通可输出 GPIO 优先，避开已占用/仅输入/固定功能/保留/不存在/strapping/模组差异脚，每候选附理由与手册 `evidence`，每条 advice 附 `why_not` 排除分类计数与示例脚，无可行候选时明确说明）；`Verifier.static_check` 的静态违规项带 `suggestion` 字段，`apply_advice` 生成不覆盖原文件的修正副本；`verify_advice` 做「建议 → 修正 → 网表级静态复验」（`before/after/fixed_count/verification_scope/note`，`verification_scope=static_only`、note 写明**仅静态复验，未编译未上板，不得作为可交付结论**，不作为 11/15 主口径），控制台 `GET /api/advise` 与体检报告静态阶段同步显示「整改建议（Pin Advisor）」及建议前/后静态结果（无违规不占位，旧存档无该字段保持原样）；`--record` 把建议与复验落盘为 `runs/<id>/advice.json`
 - ✅ **网表 / 引脚表 Diff 与影响分析**：`pinpilot/diff.py` + `cli diff` 比对新旧网表（原始网表或已解析 JSON 都吃），给出增删脚 / 换接网络 / 换脚网络、新增与消除的网表级静态违规（同 `verify_advice` 口径）及关联规则编号（`advisor._RULE_KIND` 反查，一对多全列）、`need_regenerate` / `need_reverify` 结论；`--json` 带 `schema_version="1"`，`--html` 写离线单文件影响报告
 - ✅ **静态违规根因归并（仅展示层）**：`pinpilot/rootcause.py` 把同一引脚、同一违规类型的多条规则命中归并为一组（组头含根因、`rule_ids`、最高严重级与条数，组内逐条明细原样保留），`rules.evaluate` / `Verifier.static_check` 新增 `root_causes` 字段，控制台与体检报告按根因分组展示（旧存档回退逐条）；`errors/warnings/hits` 计数与 34 条规则判定完全不变
-- ✅ **凭据 / 敏感信息只读审计**：`pinpilot/audit.py` + `cli audit --paths ... [--json]` 扫描 10 类凭据形态（sk- Key、GitHub Token、AWS/阿里云 AccessKey、私钥头、Bearer Token、通用 api_key/secret/password 赋值、Wi-Fi 密码、Wi-Fi SSID、URL 内嵌口令），**只读不修改文件**，命中只保留脱敏行（不返回原始值），占位符/环境变量名/代码行自动白名单；当前仓库 `docs README.md tests pinpilot tools hil samples 目标验收表.md` 190 文件扫描命中 0
+- ✅ **凭据 / 敏感信息只读审计**：`pinpilot/audit.py` + `cli audit --paths ... [--json]` 扫描 10 类凭据形态（sk- Key、GitHub Token、AWS/阿里云 AccessKey、私钥头、Bearer Token、通用 api_key/secret/password 赋值、Wi-Fi 密码、Wi-Fi SSID、URL 内嵌口令），**只读不修改文件**，命中只保留脱敏行（不返回原始值），占位符/环境变量名/代码行自动白名单；当前仓库 `docs README.md tests pinpilot tools hil samples 目标验收表.md` 196 文件扫描命中 0
 - ✅ **运行存档完整性校验（防篡改）**：每次存档 `finish()` 自动写 `manifest.json`（`schema_version="1"`、`algo=sha256`、全部产物哈希），`cli runs --verify <id> [--json]` 与 `GET /api/run_verify?id=` 输出 `ok / mismatch / missing / unverified / not_found`——篡改 1 字节即 `mismatch`，旧存档无 manifest 标 `unverified` 不误报；`GET /api/run` 响应附 `integrity`
+- ✅ **运行环境指纹与可复现命令**：新存档自动写 `env.json`（Python/OS/架构、PinPilot 版本、git commit、arduino-cli 版本、是否 mock、相关环境变量**名称**——绝不记 Key 值——以及 `repro_command`），`cli env [--json]` 打印当前环境指纹，`cli runs --repro <id> [--json]` 输出环境指纹 + 可复制复现命令（旧存档无 `env.json` 标 `unverified` 并从 meta 推导命令，不误报）；`GET /api/run` 响应附 `env` 与 `repro_command`，体检报告显示「环境指纹」行。**语义边界**：只记录不保证——跨机复现需同工具链版本与同实物板，未保证结果等价
+- ✅ **输出安全与健壮性**：`pinpilot/safety.py` 统一 HTML 转义、`<script type="application/json">` 安全嵌入（`< > &` 转义，引脚图 `pindata` 与前端 `eh()` 双重转义，堵住网名/备注注入）、超长日志截断并显式写明原长与完整原文位置（体检报告阶段日志）、产物名严格校验拒绝 `../` 路径穿越（`GET /api/run/file` 400）；报告/引脚图/Diff 页与控制台均为离线自包含、无外链资源
+- ✅ **统一诊断码字典**：`pinpilot/diagnostics.py` 收录 16 条诊断码（`code/category/severity/hint`，category ∈ input/io/verify/toolchain/runtime/security），`cli diagnostics [--code CODE] [--json]` 可查全表或单条；MCP 旧 `error_code`（`MISSING_INPUT` 等 6 类）继续保留并映射为统一诊断码写入 `structuredContent.diagnostic`，外部客户端旧字段完全兼容
 
 ## 整体架构
 
@@ -230,6 +233,15 @@ python -m pinpilot.cli audit --paths docs --json
 python -m pinpilot.cli runs --verify 20261228-120032-esp32s3-advise
 python -m pinpilot.cli runs --verify 20261228-120032-esp32s3-advise --json
 
+# 运行环境指纹与可复现命令（不输出任何 Key 值；旧存档标 unverified）
+python -m pinpilot.cli env --json
+python -m pinpilot.cli runs --repro 20261228-120032-esp32s3-advise
+python -m pinpilot.cli runs --repro 20261228-120032-esp32s3-advise --json
+
+# 统一诊断码字典（16 条；CLI/API/MCP/报告一致）
+python -m pinpilot.cli diagnostics --json
+python -m pinpilot.cli diagnostics --code E_INPUT_MISSING --json
+
 # 带结构化错误回灌的自我修复（固件会被原地改写为修复结果）
 python -m pinpilot.cli fix --netlist ./netlist.json --code ./broken.ino --port COM5 --rounds 2
 
@@ -244,14 +256,14 @@ python -m pinpilot.cli viz --netlist tests/fixtures/xiaozhi_compact_wifi_8pin.js
 
 | 退出码 | 含义 | 说明 |
 |---|---|---|
-| `0` | 成功 | 命令完成（含 advise/diff 正常输出；静态违规本身不算命令失败；`audit` 无命中；`runs --verify` 为 ok/unverified） |
+| `0` | 成功 | 命令完成（含 advise/diff 正常输出；静态违规本身不算命令失败；`audit` 无命中；`runs --verify` 为 ok/unverified；`runs --repro` 为 ok/unverified；`env`/`diagnostics` 正常输出） |
 | `1` | 业务失败 | 校验/修复/保存等流程判负；`audit` 有命中；`runs --verify` 为 mismatch/missing |
-| `2` | 参数或输入错误 | argparse 参数错误、diff 读取网表文件失败、`audit` 路径不存在、`runs --verify` 未找到存档 |
+| `2` | 参数或输入错误 | argparse 参数错误、diff 读取网表文件失败、`audit` 路径不存在、`runs --verify` 未找到存档、`runs --repro` 未找到存档、`diagnostics --code` 未收录 |
 
-- 机器可读 JSON 顶层统一带 `"schema_version": "1"`：`advise --json`（默认 JSON 输出）、`diff --json`、`audit --json`、`runs --verify --json`、`GET /api/advise` 响应。
+- 机器可读 JSON 顶层统一带 `"schema_version": "1"`：`advise --json`（默认 JSON 输出）、`diff --json`、`audit --json`、`runs --verify --json`、`runs --repro --json`、`env --json`、`diagnostics --json`、`GET /api/advise` 响应。
 - `verify_advice` 结果必带 `"verification_scope": "static_only"`，`note` 为「仅静态复验，未编译未上板，不得作为可交付结论」——不得被读成「修正后可交付」。
-- MCP 工具响应统一带 `structuredContent`（`schema_version="1"` / `ok` / `error_code` / `result`|`error`），旧 `content` / `isError` 与 JSON-RPC 错误码保持不变。
-- 契约回归：`tests/test_cli_contract.py`（6 条）、`tests/test_mcp_contract.py`（9 条）、`tests/test_runs_integrity.py`（7 条）、`tests/test_credential_audit.py`（9 条）。
+- MCP 工具响应统一带 `structuredContent`（`schema_version="1"` / `ok` / `error_code` / `result`|`error`，失败另带 `diagnostic` 统一诊断码），旧 `content` / `isError` 与 JSON-RPC 错误码保持不变。
+- 契约回归：`tests/test_cli_contract.py`（6 条）、`tests/test_mcp_contract.py`（9 条）、`tests/test_runs_integrity.py`（7 条）、`tests/test_credential_audit.py`（10 条）、`tests/test_env_fingerprint.py`（6 条）、`tests/test_diagnostics.py`（6 条）、`tests/test_output_safety.py`（10 条）。
 
 ---
 
@@ -260,7 +272,8 @@ python -m pinpilot.cli viz --netlist tests/fixtures/xiaozhi_compact_wifi_8pin.js
 - **自动修复可能删减未报错的功能逻辑，已加两道确定性硬闸。** `fix` 回灌后模型倾向交出“最简可编译版本”，实测出现过修好 `LED_PIN` 未声明后，把未报错的按键读取与 I2C 初始化一并删掉的情况。现在 `repair.guard_repair` 会在应用修复前做两道检查：**符号级**（修复前有、修复后消失的 `#define` / 外设初始化调用 → 违规）、**实参级**（函数还在但引脚实参被换号，如 `Wire.begin(41,42)`→`Wire.begin(4,5)` → 违规）；违规先带硬约束重出一稿，仍违规则**拒绝应用、保留上一版**。仍不到语义级：控制流与时序被改坏，靠编译 + 串口回读兜底，修复产物仍需人工核对功能完整性。
 - **串口验证只认 PINPilot_OK 标记。** 标记是整条闭环的锚点，模型一旦改写后缀（实测出现过 `:SETUP`、`:BOOT`）会直接判失败，这是有意为之，不是误报。
 - **手册数据覆盖 4 款芯片。** ESP32-S3 / ESP32 / ESP8266 / ESP-01 之外的型号会跳过手册审计，只做网表级静态校验。
-- **凭据合规声明。** 旧 DeepSeek Key 已作废并轮换，新 Key 只存本机环境变量、不入库；`python -m pinpilot.cli audit --paths docs README.md tests pinpilot tools hil samples 目标验收表.md` 对 190 个文件命中 0 条明文凭据（只读扫描、命中只留脱敏行）；`runs/` 存档契约用例只以占位/哈希形式出现，不落明文凭据；审计是正则形态级扫描（白名单 + 脱敏输出），不能替代人工复核。
+- **凭据合规声明。** 旧 DeepSeek Key 已作废并轮换，新 Key 只存本机环境变量、不入库；`python -m pinpilot.cli audit --paths docs README.md tests pinpilot tools hil samples 目标验收表.md` 对 196 个文件命中 0 条明文凭据（只读扫描、命中只留脱敏行）；`runs/` 存档契约用例只以占位/哈希形式出现，不落明文凭据；审计是正则形态级扫描（白名单 + 脱敏输出），不能替代人工复核。
+- **环境指纹只记录不保证。** 新存档会写 `env.json`（Python/OS/arduino-cli 版本/commit/是否 mock/环境变量名，绝不含 Key 值）并给出可复制复现命令，但只说明「当时环境是什么」；跨机复现需要同工具链版本与同实物板，未保证结果等价。旧存档无 `env.json` 标 `unverified`。
 - **`.eprj3` 文件夹工程**：已归档真实样例 `samples/eprj3_case2_esp8266/`（在专业版 V4.1.140 里用编辑器扩展 API 画的 ESP-12F + 1kΩ + LED + 电源/地标识，Case2 定义：IO2→LED、IO0→状态脚），经 `lceda-pro` CLI 导出 Protel2 网表 `tests/fixtures/case2_esp8266_eprj3.protel2.net`、解析结果 `case2_esp8266_eprj3.json`，单测 `tests/test_eprj3_real_sample.py`。跑这个真实样例时还修了三处：headless 首次打开页列表未就绪要重试、Git Bash 下必须传绝对工程路径、Protel2 引脚第三列的 IO 名要归一成 GPIO（`IO2`→`GPIO2`）。**2026-12-25**：该网表对应的 Case2 DeepSeek 固件已烧进 **ESP-01 模组**（ESP8266EX/1MB，COM4）并串口回读 `IP: 192.168.1.252` + `PINPilot_OK:WIFI`（`tools/hil_case2.py --chip esp01 ...`，存档 `docs/report_case2_hil_esp01.json`）；**同夜又在其原模组 ESP-12F（ESP8266EX/4MB，MAC `50:02:91:7b:8f:99`，独立 3.3V 供电）上跑完整条链**：static PASS（0 error）→ compile 42.61s → upload 31.59s（272 976 B，Hash verified）→ 烧完 GPIO0 改接 3V3 复位 → 串口回读 `IP: 192.168.1.4` + `PINPilot_OK:WIFI`（`docs/report_case2_hil_esp12f.json` / `.html` / `_serial.txt`）。同夜在同一块 ESP-01 上还做了 Case3 的**真 AT 配网**：刷乐鑫官方 AT 1.7.5.0（原厂 2016 备份在本模组 rf_cal 写不进去、复位循环），外部主控（本机 USB-UART）发 `AT+CWMODE=1` / `AT+CWJAP` / `AT+CIFSR`，拿到 `WIFI GOT IP` 与 `STAIP 192.168.1.252`，打印 `PINPilot_OK:AT`（`tools/at_case3_real.py`，存档 `docs/report_case3_at_real.json`；模型 5 家产物本身仍只是 Arduino 程序，不能当 AT 固件跑）。Yuzuki 开源工程网表来自网页版导出，仍按原口径标注。
 
 ## 测试案例（3 个可运行案例）
@@ -353,8 +366,9 @@ python -m pinpilot.cli serve            # 默认 http://127.0.0.1:8770/
 | `/api/advise?chip=` | 引脚冲突整改建议 + 建议前/后静态复验 `verification`（含 `verification_scope: "static_only"`，顶层带 `schema_version: "1"`；Pin Advisor；默认取最近一次 parse 的网表与芯片，无需模型/板子，未解析返回 400；仅静态，未编译未上板，不得作为可交付结论） |
 | `/api/verify?port=` | 静态 → 编译 → 烧录 → 串口回读（SSE，静态阶段附 `violations`、`root_causes`） |
 | `/api/artifact?kind=pinmap\|report` | 返回已生成的引脚图 / 体检报告 HTML |
-| `/api/run?id=` | 单次存档详情（meta / code / prompt / `integrity`） |
+| `/api/run?id=` | 单次存档详情（meta / code / prompt / `integrity` / `env` / `repro_command`） |
 | `/api/run_verify?id=` | 存档完整性校验：`ok / mismatch / missing / unverified / not_found`（未找到 404） |
+| `/api/run/file?id=&name=` | 取存档原始产物（单层文件名白名单，`../` 路径穿越返回 400） |
 
 **可交互**——左侧点四步走完整个闭环，每步都是真实执行、进度用 SSE 实时推：
 
@@ -421,6 +435,9 @@ esp32-pinpilot/
 │   ├── diff.py               网表/引脚表 Diff 与影响分析（增删脚/换脚/违规增减/是否需重生成与复验）
 │   ├── rootcause.py          静态违规根因归并（仅展示层，不改规则与判定）
 │   ├── audit.py              凭据/敏感信息只读扫描与脱敏审计（10 类形态，不修改文件）
+│   ├── envfp.py              运行环境指纹 + 可复现命令清单（只记录不保证跨机等价）
+│   ├── safety.py             输出安全工具（HTML 转义 / 安全 JSON 嵌入 / 日志截断 / 产物名校验）
+│   ├── diagnostics.py        统一诊断码字典（16 条，跨 CLI/API/MCP/报告一致）
 │   ├── repair.py             结构化错误解析 + 回灌修复闭环
 │   └── datasheets/           4 款芯片的引脚手册结构化数据（esp32s3 / esp32 / esp8266 / esp01）
 ├── tools/
@@ -456,6 +473,9 @@ esp32-pinpilot/
 │   ├── test_credential_audit.py  凭据只读扫描与脱敏审计（10 类样例零泄露、白名单、只读、CLI）
 │   ├── test_runs_integrity.py 存档完整性校验（manifest sha256、篡改/缺失/旧存档/CLI/API）
 │   ├── test_mcp_contract.py  MCP structuredContent 契约（4 工具成功/失败、旧字段与协议层兼容）
+│   ├── test_env_fingerprint.py  运行环境指纹与可复现命令（env.json/manifest/CLI/API/旧存档）
+│   ├── test_output_safety.py  输出安全与健壮性（转义/日志截断/路径穿越/无外链/前端 eh 转义）
+│   ├── test_diagnostics.py  统一诊断码字典（目录合法性/旧码映射/CLI/MCP diagnostic）
 │   ├── test_eprj3_real_sample.py  真实 .eprj3 样例 → 导出网表 → 引脚复用
 │   └── fixtures/             网表样例（含真实 `.eprj2` / `.eprj3` / 开源工程 / 8 脚全外设导出）
 ├── samples/                  真实 .eprj3 文件夹工程样例（Case2 ESP-12F，编辑器画出）
@@ -468,9 +488,11 @@ esp32-pinpilot/
 
 | 想核验什么 | 直接看 / 直接跑 |
 |---|---|
-| 离线回归（无需 Key / 板子） | `PINPILOT_MOCK=1 python -m pytest tests -q`（条数以现跑为准；含材料一致性自检 8 条、引脚冲突自动整改建议 9 条、控制台与报告整改建议展示 4 条、约束/evidence 参数化 51 条、静态复验闭环 8 条、落盘审计 3 条、冻结口径护栏 1 条、网表 Diff 10 条、根因归并 10 条、机器可读契约 6 条、凭据只读审计 10 条、存档完整性 7 条、MCP 契约 9 条，共 230 passed；`python tools/check_materials.py` 13/13 项通过）；CI：`.github/workflows/ci.yml`（GitHub Actions 每次 push 跑同一条回归 + `python tools/make_rules_doc.py --check` + `python tools/check_materials.py`） |
-| 凭据/敏感信息有没有泄露 | `python -m pinpilot.cli audit --paths docs README.md tests pinpilot tools hil samples 目标验收表.md`（190 文件命中 0）；`tests/test_credential_audit.py`；README「凭据合规声明」 |
+| 离线回归（无需 Key / 板子） | `PINPILOT_MOCK=1 python -m pytest tests -q`（条数以现跑为准；含材料一致性自检 8 条、引脚冲突自动整改建议 9 条、控制台与报告整改建议展示 4 条、约束/evidence 参数化 51 条、静态复验闭环 8 条、落盘审计 3 条、冻结口径护栏 1 条、网表 Diff 10 条、根因归并 10 条、机器可读契约 6 条、凭据只读审计 10 条、存档完整性 7 条、MCP 契约 9 条、环境指纹 6 条、统一诊断码 6 条、输出安全 10 条，共 252 passed；`python tools/check_materials.py` 13/13 项通过）；CI：`.github/workflows/ci.yml`（GitHub Actions 每次 push 跑同一条回归 + `python tools/make_rules_doc.py --check` + `python tools/check_materials.py`） |
+| 凭据/敏感信息有没有泄露 | `python -m pinpilot.cli audit --paths docs README.md tests pinpilot tools hil samples 目标验收表.md`（196 文件命中 0）；`tests/test_credential_audit.py`；README「凭据合规声明」 |
 | 运行存档有没有被改动 | `python -m pinpilot.cli runs --verify <run_id> --json`、`GET /api/run_verify?id=`、`pinpilot/runs.py::verify_run`、`tests/test_runs_integrity.py` |
+| 结果在什么环境跑的、怎么复现 | `python -m pinpilot.cli env --json`、`python -m pinpilot.cli runs --repro <run_id> --json`、`runs/<id>/env.json`、`GET /api/run?id=`（`env`/`repro_command`）、`tests/test_env_fingerprint.py` |
+| 输出安全 / 错误码一致性 | `pinpilot/safety.py`、`pinpilot/diagnostics.py`、`python -m pinpilot.cli diagnostics --json`、`tests/test_output_safety.py`、`tests/test_diagnostics.py` |
 | 静态规则库（34 条：error 19 / warn 15） | `docs/规则库.md`、`pinpilot/rules.py`、`tests/test_rules_library.py`（每条规则至少一个正例） |
 | 真实 EDA 网表接入 | `samples/eprj3_case2_esp8266/`（真实 `.eprj3` 工程）→ `tests/fixtures/case2_esp8266_eprj3.protel2.net`（CLI 导出）、`tests/fixtures/quickstart_netlist.protel2.net`（`.eprj2` CLI 导出）、`tests/fixtures/yuzuki_esp32s3.net`（真实开源工程） |
 | 5 家 × 3 案例横评 | `docs/provider_matrix.html`、`docs/provider_bench.json`、`python tools/bench_providers.py deepseek qwen zhipu siliconflow moonshot` |
