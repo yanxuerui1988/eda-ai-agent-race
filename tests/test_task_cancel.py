@@ -150,3 +150,71 @@ def test_diagnostics_catalog_includes_job_codes():
     assert diagnostics.from_legacy("TIMEOUT")["code"] == "E_JOB_TIMEOUT"
     assert diagnostics.from_legacy("CANCELLED")["code"] == "E_JOB_CANCELLED"
     assert diagnostics.catalog()["count"] == len(diagnostics.CATALOG) >= 18
+
+# ------------------------- 第十三轮：子进程树清理 -------------------------
+
+def _pid_alive(pid: int) -> bool:
+    if os.name == "nt":
+        out = subprocess.run(["tasklist", "/FI", f"PID eq {pid}", "/FO", "CSV", "/NH"],
+                             capture_output=True, text=True, errors="replace", timeout=10)
+        return f'"{pid}"' in (out.stdout or "")
+    try:
+        with open(f"/proc/{pid}/stat", encoding="utf-8") as fh:
+            state = fh.read().rsplit(")", 1)[1].strip().split()[0]
+        if state == "Z":
+            return False
+    except OSError:
+        pass
+    try:
+        os.kill(pid, 0)
+        return True
+    except ProcessLookupError:
+        return False
+    except PermissionError:
+        return True
+
+
+def _wait_dead(pid: int, seconds: float = 4.0) -> bool:
+    deadline = time.time() + seconds
+    while time.time() < deadline:
+        if not _pid_alive(pid):
+            return True
+        time.sleep(0.1)
+    return not _pid_alive(pid)
+
+
+_PARENT_SPAWNS_CHILD = (
+    "import subprocess, sys, time\n"
+    "p = subprocess.Popen([sys.executable, '-c', 'import time; time.sleep(30)'])\n"
+    "open(sys.argv[1], 'w').write(str(p.pid))\n"
+    "time.sleep(30)\n"
+)
+
+
+def test_run_process_normal_returns_completed():
+    res = jobs.run_process([sys.executable, "-c", "print('hello-tree')"], timeout=10)
+    assert res.returncode == 0 and "hello-tree" in res.stdout
+
+
+def test_run_process_timeout_kills_whole_process_tree(tmp_path):
+    pidfile = tmp_path / "child.pid"
+    t0 = time.time()
+    with pytest.raises(subprocess.TimeoutExpired):
+        jobs.run_process([sys.executable, "-c", _PARENT_SPAWNS_CHILD, str(pidfile)], timeout=1.5)
+    assert time.time() - t0 < 8
+    pid = int(pidfile.read_text(encoding="utf-8").strip())
+    assert _wait_dead(pid), f"孙进程 {pid} 在超时后仍存活（进程树未清理）"
+
+
+def test_run_process_cancel_kills_whole_process_tree(tmp_path):
+    pidfile = tmp_path / "child2.pid"
+    ctl = jobs.JobControl("compile")
+    threading.Timer(0.5, ctl.cancel).start()
+    t0 = time.time()
+    with pytest.raises(jobs.JobCancelled):
+        jobs.run_process([sys.executable, "-c", _PARENT_SPAWNS_CHILD, str(pidfile)],
+                         timeout=20, cancel_check=ctl.check)
+    assert time.time() - t0 < 8
+    pid = int(pidfile.read_text(encoding="utf-8").strip())
+    assert _wait_dead(pid), f"取消后孙进程 {pid} 仍存活"
+    assert ctl.status == "cancelled"

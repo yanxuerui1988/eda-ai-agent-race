@@ -464,7 +464,7 @@ def cmd_reproduce(args) -> int:
     """主口径一键复现：只读派生全部冻结口径并逐项 PASS/FAIL（缺证据即 FAIL）。"""
     from . import reproduce
 
-    summary = reproduce.build_summary()
+    summary = reproduce.build_summary(root=getattr(args, "root", "") or None)
     if getattr(args, "json", False):
         print(json.dumps(summary, ensure_ascii=False, indent=2))
     else:
@@ -722,6 +722,7 @@ def build_parser() -> argparse.ArgumentParser:
 
     sp_rep2 = sub.add_parser("reproduce", help="主口径一键复现索引（只读派生 13 项，缺证据即 FAIL）")
     sp_rep2.add_argument("--summary", action="store_true", help="打印 13 项主口径汇总（默认行为）")
+    sp_rep2.add_argument("--root", default="", help="仓库根目录（默认取包所在仓库；便于从任意 cwd 调用）")
     sp_rep2.add_argument("--json", action="store_true", help="输出完整 JSON（schema_version=1）")
     sp_rep2.set_defaults(func=cmd_reproduce)
 

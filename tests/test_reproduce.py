@@ -74,3 +74,21 @@ def test_reproduce_text_lines_cover_all_items():
     assert len(lines) == s["total"]
     assert all(line.startswith("[PASS]") for line in lines)
     assert any("docs/provider_equiv.json" in line for line in lines)
+
+def test_reproduce_cli_root_from_foreign_cwd(tmp_path):
+    """非仓库 cwd 调用：默认仍按包所在仓库定位；--root 指向缺证据目录返回结构化 FAIL 而非异常。"""
+    env = dict(os.environ, PYTHONIOENCODING="utf-8", PINPILOT_MOCK="1",
+               PYTHONPATH=reproduce.REPO_ROOT)
+    p = subprocess.run([sys.executable, "-m", "pinpilot.cli", "reproduce", "--summary", "--json"],
+                       cwd=str(tmp_path), capture_output=True, text=True, encoding="utf-8",
+                       errors="replace", env=env, timeout=180)
+    assert p.returncode == 0, p.stderr
+    assert json.loads(p.stdout)["passed"] is True
+    p2 = subprocess.run([sys.executable, "-m", "pinpilot.cli", "reproduce", "--root",
+                         str(tmp_path), "--json"],
+                        cwd=str(tmp_path), capture_output=True, text=True, encoding="utf-8",
+                        errors="replace", env=env, timeout=180)
+    assert p2.returncode == 1
+    data = json.loads(p2.stdout)
+    assert data["passed"] is False and data["missing"]
+    assert "docs/provider_equiv.json" in data["missing"]

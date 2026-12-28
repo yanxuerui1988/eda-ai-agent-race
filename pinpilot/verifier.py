@@ -166,10 +166,10 @@ class Verifier:
                 cmd += ["--build-path", build_path]
             cmd.append(sketch_dir)
             try:
-                result = subprocess.run(
-                    cmd, capture_output=True, text=True,
-                    timeout=self.job.effective_timeout(self.compile_timeout),
-                    env=self._tool_env(),
+                from .jobs import run_process
+                result = run_process(
+                    cmd, timeout=self.job.effective_timeout(self.compile_timeout),
+                    env=self._tool_env(), cancel_check=self._check_job,
                 )
             except FileNotFoundError:
                 # 环境未装 arduino-cli：可选环节跳过，不计失败。
@@ -225,17 +225,24 @@ class Verifier:
             if build_path:
                 cmd += ["--input-dir", build_path]
             cmd.append(sketch_dir)
+            tmo_upload = self.job.effective_timeout(180)
             try:
-                result = subprocess.run(
-                    cmd, capture_output=True, text=True,
-                    timeout=self.job.effective_timeout(180),
-                    env=self._tool_env(),
+                from .jobs import run_process
+                result = run_process(
+                    cmd, timeout=tmo_upload,
+                    env=self._tool_env(), cancel_check=self._check_job,
                 )
             except FileNotFoundError:
                 return VerifyResult(
                     True, "upload",
                     ["未安装 arduino-cli，跳过烧录（离线/软件模式正常）"],
                     skipped=True,
+                )
+            except subprocess.TimeoutExpired:
+                self._check_job()
+                return VerifyResult(
+                    False, "upload",
+                    [f"烧录超时（>{tmo_upload}s）：已终止子进程树并释放锁"],
                 )
         finally:
             if own_sketch:

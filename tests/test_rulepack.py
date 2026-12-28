@@ -111,3 +111,17 @@ def test_cli_rulepack_unknown_and_archive_exit_codes(tmp_path, monkeypatch):
                         errors="replace", env=env, timeout=60)
     assert p2.returncode == 2
     assert json.loads(p2.stdout)["status"] == "not_found"
+
+def test_canonical_hash_ignores_order_but_detects_field_changes():
+    """注释/字段顺序/列表顺序不影响 hash；规则字段变化必须改变 hash（DeepSeek 审查项 C）。"""
+    cat = rules.catalog()
+    rev = list(reversed(cat))
+    reordered = [{k: r[k] for k in reversed(list(r.keys()))} for r in rev]
+    assert rulepack.canonical_hash(cat) == rulepack.canonical_hash(rev)
+    assert rulepack.canonical_hash(cat) == rulepack.canonical_hash(reordered)
+    mutated = copy.deepcopy(cat)
+    mutated[0]["level"] = "warn" if mutated[0]["level"] != "warn" else "error"
+    assert rulepack.canonical_hash(mutated) != rulepack.canonical_hash(cat)
+    renamed = copy.deepcopy(cat)
+    renamed[0]["name"] = renamed[0]["name"] + "（改）"
+    assert rulepack.canonical_hash(renamed) != rulepack.canonical_hash(cat)

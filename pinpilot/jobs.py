@@ -9,9 +9,12 @@
 """
 from __future__ import annotations
 
+import os
+import signal
+import subprocess
 import threading
 import time
-from typing import Any, Callable, Dict, Optional
+from typing import Any, Callable, Dict, List, Optional, Sequence
 
 
 class JobAbort(Exception):
@@ -124,3 +127,90 @@ def run_guarded(control: JobControl, fn: Callable[[], Any],
     if "error" in box:
         raise box["error"]
     return box.get("value")
+
+
+def _decode(data: Any) -> str:
+    if data is None:
+        return ""
+    if isinstance(data, bytes):
+        return data.decode("utf-8", errors="replace")
+    return str(data)
+
+
+def kill_process_tree(proc: Any) -> None:
+    """终止子进程及其整棵进程树（Windows 用 taskkill /T，POSIX 用进程组 SIGKILL）。"""
+    pid = getattr(proc, "pid", None)
+    if not pid:
+        return
+    if os.name == "nt":
+        try:
+            subprocess.run(["taskkill", "/F", "/T", "/PID", str(pid)],
+                           capture_output=True, timeout=10)
+        except Exception:  # noqa: BLE001
+            pass
+    else:
+        try:
+            os.killpg(os.getpgid(pid), signal.SIGKILL)
+        except Exception:  # noqa: BLE001
+            try:
+                os.kill(pid, signal.SIGKILL)
+            except Exception:  # noqa: BLE001
+                pass
+    try:
+        proc.kill()
+    except Exception:  # noqa: BLE001
+        pass
+
+
+def run_process(cmd: Sequence[str], timeout: Optional[float] = None,
+                env: Optional[Dict[str, str]] = None,
+                cancel_check: Optional[Callable[[], None]] = None,
+                poll: float = 0.05) -> "subprocess.CompletedProcess":
+    """带整棵进程树清理的子进程执行器（替代裸 subprocess.run）。
+
+    - 超时：先杀整棵进程树再抛 subprocess.TimeoutExpired，避免孙进程残留继续写存档/占串口；
+    - 取消：轮询 cancel_check（可抛 JobCancelled/JobTimeout），命中同样先杀树再抛；
+    - 输出：bytes 按 UTF-8 解码（errors=replace），返回 CompletedProcess。
+    """
+    kwargs: Dict[str, Any] = {
+        "stdout": subprocess.PIPE, "stderr": subprocess.PIPE,
+        "stdin": subprocess.DEVNULL, "env": env,
+    }
+    if os.name == "nt":
+        kwargs["creationflags"] = getattr(subprocess, "CREATE_NO_WINDOW", 0)
+    else:
+        kwargs["start_new_session"] = True
+    proc = subprocess.Popen(list(cmd), **kwargs)
+    deadline = (time.time() + timeout) if timeout else None
+    try:
+        while True:
+            rc = proc.poll()
+            if rc is not None:
+                break
+            if cancel_check is not None:
+                try:
+                    cancel_check()
+                except BaseException:
+                    kill_process_tree(proc)
+                    try:
+                        proc.communicate(timeout=3)
+                    except Exception:  # noqa: BLE001
+                        pass
+                    raise
+            if deadline is not None and time.time() >= deadline:
+                kill_process_tree(proc)
+                out, err = b"", b""
+                try:
+                    out, err = proc.communicate(timeout=5)
+                except Exception:  # noqa: BLE001
+                    pass
+                raise subprocess.TimeoutExpired(list(cmd), timeout,
+                                                output=out, stderr=err)
+            time.sleep(poll)
+        out, err = proc.communicate()
+        return subprocess.CompletedProcess(list(cmd), proc.returncode,
+                                           _decode(out), _decode(err))
+    except BaseException:
+        if proc.poll() is None:
+            kill_process_tree(proc)
+        raise
