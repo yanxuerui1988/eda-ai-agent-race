@@ -275,3 +275,36 @@ def test_verify_replay_rule_set_equality():
     res = casepack.verify_replay(b, a)
     assert res["verdict"] == "mismatch"
     assert any("多出" in d for d in res["diffs"])
+
+def test_replay_static_only_pass(tmp_path):
+    """执行器真跑规则库：静态失败样本应复现，且只能给 PASS_STATIC_ONLY。"""
+    from pinpilot import replay as replay_mod
+    b = casepack.build_bundle("case3_hil_esp01_zhipu", root=REPO)
+    a = replay_mod.run_replay(b, root=REPO)
+    assert a["stages"] and a["stages"][0]["stage"] == "static"
+    assert all(a.get(k) for k in ("rulepack_hash", "code_sha256", "netlist_sha256"))
+    res = casepack.verify_replay(b, a)
+    assert res["verdict"] == "PASS_STATIC_ONLY"
+    f = tmp_path / "actual.json"
+    f.write_text(json.dumps(a, ensure_ascii=False), encoding="utf-8")
+    p = _cli(["reproduce", "--case", "case3_hil_esp01_zhipu", "--replay",
+              "--check", str(f)], cwd=REPO)
+    assert p.returncode == 0 and "PASS_STATIC_ONLY" in p.stdout
+
+
+def test_replay_refuses_board_sample():
+    """失败点在板端的样本，静态重放必须判 unverified，不能冒充全链一致。"""
+    from pinpilot import replay as replay_mod
+    b = casepack.build_bundle("case2_hil_esp12f_siliconflow", root=REPO)
+    a = replay_mod.run_replay(b, root=REPO)
+    assert a["stages"][0]["stage"] == "static"
+    res = casepack.verify_replay(b, a)
+    assert res["verdict"] == "unverified" and "serial" in res["note"]
+
+
+def test_replay_without_code_is_empty():
+    from pinpilot import replay as replay_mod
+    b = casepack.build_bundle("case3_hil_esp01", root=REPO)
+    if not b["code"]["available"]:
+        a = replay_mod.run_replay(b, root=REPO)
+        assert a["stages"] == [] and "没有代码" in a["note"]

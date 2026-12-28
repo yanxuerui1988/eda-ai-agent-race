@@ -510,7 +510,7 @@ def _bindings(code: Dict[str, Any], netlist_path: Optional[str],
         "verification_scope": ("static+compile（离线）" if needs_hw
                                else "static+compile+upload/serial（板端可重放）"),
         "criteria": ("代码/网表 sha256 不符 → mismatch；rulepack hash 不同 → rulepack_mismatch（不可比）；"
-                     "缺任一绑定 → unverified；阶段 status/ok/skip + 诊断码 + 规则编号集合全匹配"
+                     "缺任一绑定 → unverified；阶段 status/ok/skip + 诊断码 + 规则编号集合全匹配；纯静态重放单列 PASS_STATIC_ONLY，不当作全链 PASS"
                      "且 scope 一致才 PASS"),
     }
 
@@ -779,11 +779,24 @@ def verify_replay(bundle: Dict[str, Any], actual: Dict[str, Any]) -> Dict[str, A
         return {"verdict": "unverified", "diffs": [], "note": "重放结果里没有阶段记录"}
     got_stages = {st["stage"]: st for st in _norm_stages(raw)}
     want_stages = {st["stage"]: st for st in bundle.get("stages") or []}
-    missing = [k for k in want_stages if k not in got_stages]
+    scope = str(actual.get("verification_scope") or "")
+    static_scope = scope.startswith("static")
+    expected_fail = str((bundle.get("expected") or {}).get("failing_stage") or "")
+    if static_scope:
+        if expected_fail and expected_fail != "static":
+            return {"verdict": "unverified", "diffs": [],
+                    "note": ("样本失败点在 {} 阶段，纯静态重放无法复核该结论"
+                             "（不得以静态一致冒充全链一致）").format(expected_fail)}
+        want_stages = {k: v for k, v in want_stages.items() if k == "static"}
+    # 只要求"预期里真正跑过"的阶段必须复现；预期就是 skip 的阶段可以被重放器省略
+    missing = [k for k, v in want_stages.items() if not v["skipped"] and k not in got_stages]
     if missing:
         return {"verdict": "unverified", "diffs": [f"缺阶段 {','.join(missing)}"],
-                "note": "阶段不全，不能判一致性"}
+                "note": "关键失败阶段未重放，不能判一致性"}
+    # 实际多给的阶段不算错；共有的阶段才比 ok/skip
     for name, want in want_stages.items():
+        if name not in got_stages:
+            continue
         got = got_stages[name]
         if bool(got["ok"]) != bool(want["ok"]):
             diffs.append(f"{name}: ok {got['ok']} != {want['ok']}")
@@ -800,6 +813,8 @@ def verify_replay(bundle: Dict[str, Any], actual: Dict[str, Any]) -> Dict[str, A
             diffs.append("规则编号多出：" + ",".join(more_r))
     # 告警条数也要一致：同一份代码+同一规则包下静态告警应可复现
     for name, want in want_stages.items():
+        if name not in got_stages:
+            continue
         gw, ww = len(got_stages[name]["warnings"]), len(want["warnings"])
         if gw != ww:
             diffs.append(f"{name}: warnings {gw} != {ww}")
@@ -821,6 +836,9 @@ def verify_replay(bundle: Dict[str, Any], actual: Dict[str, Any]) -> Dict[str, A
             diffs.append("diagnostic.code {} != {}".format(diag["stage_hint_code"], want_code))
     if diffs:
         return {"verdict": "mismatch", "diffs": diffs, "note": "阶段/规则/诊断与预期不一致"}
+    if static_scope:
+        return {"verdict": "PASS_STATIC_ONLY", "diffs": [],
+                "note": "静态范围一致（compile/board 未重放，不作为全链 PASS）"}
     return {"verdict": "PASS", "diffs": [],
             "note": "阶段 ok/skip 与规则编号集合全部匹配（scope: {}）".format(
                 bind.get("verification_scope") or "-")}

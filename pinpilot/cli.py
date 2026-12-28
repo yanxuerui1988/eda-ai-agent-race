@@ -517,6 +517,28 @@ def cmd_reproduce(args) -> int:
                 print("  已写出：" + "、".join(os.path.basename(w) for w in written))
         if bundle.get("status") != "ok":
             return 1
+        if getattr(args, "replay", False):
+            from . import replay as replay_mod
+            actual = replay_mod.run_replay(bundle, root=root)
+            aout = getattr(args, "actual_out", "")
+            if aout:
+                path = aout if os.path.isabs(aout) else os.path.join(root or ".", aout)
+                os.makedirs(os.path.dirname(path) or ".", exist_ok=True)
+                with open(path, "w", encoding="utf-8", newline="\n") as fh:
+                    json.dump(actual, fh, ensure_ascii=False, indent=2)
+                print(f"[PinPilot] 已写出重放结果 {path}")
+            if getattr(args, "json", False):
+                print(json.dumps(actual, ensure_ascii=False, indent=2))
+            else:
+                st = (actual.get("stages") or [{}])[0]
+                print("[PinPilot] 实跑重放：static {}（{} 条 error / {} 条 warn）".format(
+                    "PASS" if st.get("ok") else "FAIL",
+                    len(st.get("errors") or []), len(st.get("warnings") or [])))
+                if actual.get("note"):
+                    print("  " + str(actual["note"]))
+                print("  replay_passed 需与复现包比对后由 verify 实算，本命令不直接判 PASS")
+            if not getattr(args, "check", ""):
+                return 0 if (actual.get("stages") or []) else 1
         check = getattr(args, "check", "")
         if check:
             path = check if os.path.isabs(check) else os.path.join(root or ".",
@@ -534,7 +556,7 @@ def cmd_reproduce(args) -> int:
                 print(f"[PinPilot] 重放对比：{res['verdict']}（{res['note']}）")
                 for d in res.get("diffs") or []:
                     print("  - " + d)
-            return 0 if res["verdict"] == "PASS" else 1
+            return 0 if res["verdict"] in ("PASS", "PASS_STATIC_ONLY") else 1
         return 0
 
     summary = reproduce.build_summary(root=getattr(args, "root", "") or None)
@@ -799,6 +821,10 @@ def build_parser() -> argparse.ArgumentParser:
     sp_rep2.add_argument("--json", action="store_true", help="输出完整 JSON（schema_version=1）")
     sp_rep2.add_argument("--case", default="",
                          help="失败复现包：runs/ 存档 id 或 docs/report_*.json 关键词（如 case2_siliconflow）")
+    sp_rep2.add_argument("--replay", action="store_true",
+                         help="实跑静态阶段并从产物派生 actual（只覆盖 static）")
+    sp_rep2.add_argument("--actual-out", default="",
+                         help="把实跑派生的 actual.json 写到指定路径")
     sp_rep2.add_argument("--fuzzy", action="store_true",
                          help="允许关键词搜索（默认只接受 manifest id 或报告路径）")
     sp_rep2.add_argument("--static", action="store_true",
