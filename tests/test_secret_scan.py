@@ -115,3 +115,117 @@ def test_cli_exit_codes(git_repo, capsys):
     out = capsys.readouterr().out
     assert "PASS" in out and "FAIL" in out
     assert _fake_sk() not in out
+
+
+# ---- 第二十六轮加固：按 DeepSeek 交叉评审补的四个真实绕过路径 ----
+
+def test_split_literal_detected():
+    """KEY = "sk-" + "a1b2..." 跨行拼接不能逃过扫描。"""
+    mod = _load()
+    text = 'DEEPSEEK_API_KEY = "sk-" +\n    "{}"\n'.format("a1b2c3d4" * 4)
+    found = mod.find_tokens(text, "cfg.py")
+    assert [item["type"] for item in found] == ["split_literal"]
+    assert _fake_sk() not in found[0]["masked"]
+
+
+@pytest.mark.parametrize("token", [
+    "sk-REDACTED",
+    "sk-REDACTED_OLD_DEEPSEEK_KEY",
+    "sk-xxxxxxxxxxxxxxxxxxxx",
+])
+def test_anchored_placeholder_is_allowed(token):
+    mod = _load()
+    assert mod.find_tokens(token, "doc.md") == []
+
+
+def test_placeholder_lookalike_still_hits():
+    """占位符外观但尾部是长随机段：仍然命中（旧的"包含即放行"漏洞）。"""
+    mod = _load()
+    token = "sk-" + "e8a1" + "x" * 20
+    assert [item["type"] for item in mod.find_tokens(token, "cfg.py")] == ["openai_style"]
+
+
+def _git_repo_with(tmp_path, writer):
+    repo = tmp_path / "repo2"
+    repo.mkdir()
+
+    def run(*args, data=None):
+        subprocess.run(["git", *args], cwd=str(repo), check=True,
+                       capture_output=True, input=data)
+
+    run("init", "-q")
+    run("config", "user.email", "t@example.com")
+    run("config", "user.name", "t")
+    writer(repo)
+    run("add", "-A")
+    run("commit", "-q", "-m", "only")
+    return repo
+
+
+def test_binary_blob_is_scanned(tmp_path):
+    """二进制文件里的 Key 不能被 git grep -I 的文本判定跳过。"""
+    if shutil.which("git") is None:
+        pytest.skip("没有 git")
+
+    def writer(repo):
+        payload = b"\x00\x01\x02 KEY=" + _fake_sk().encode() + b"\x00\xff"
+        (repo / "blob.bin").write_bytes(payload)
+
+    repo = _git_repo_with(tmp_path, writer)
+    mod = _load()
+    history = mod.scan_history(str(repo))
+    assert len(history) >= 1
+    assert history[0]["type"] == "openai_style"
+
+
+def test_backslash_continuation_split_detected():
+    """反斜杠续行的拼接（WorkBuddy 实测旧版 0 命中）也要抓到。"""
+    mod = _load()
+    text = 'KEY = "sk-" + \\\n    "{}"\n'.format("a1b2c3d4" * 4)
+    found = mod.find_tokens(text, "cfg.py")
+    assert [item["type"] for item in found] == ["split_literal"]
+
+
+def test_coverage_shortfall_is_not_pass(git_repo, monkeypatch, capsys):
+    """cat-file 输出被截断时必须 FAIL，而不是"零命中即 PASS"（WorkBuddy 实测过的漏扫面）。"""
+    mod = _load()
+    real_run = subprocess.run
+
+    def fake_run(cmd, *args, **kwargs):
+        proc = real_run(cmd, *args, **kwargs)
+        if (isinstance(cmd, list) and "cat-file" in cmd
+                and "--batch" in cmd and "--batch-check" not in cmd):
+            proc.stdout = proc.stdout[: max(0, len(proc.stdout) // 4)]
+        return proc
+
+    monkeypatch.setattr(mod.subprocess, "run", fake_run)
+    with pytest.raises(mod.HistoryCoverageError):
+        mod.scan_history(str(git_repo))
+    code = mod.main(["--root", str(git_repo), "--history"])
+    out = capsys.readouterr().out
+    assert code == 1
+    assert "覆盖不足" in out
+
+
+def test_shallow_clone_is_rejected(tmp_path):
+    """浅克隆下历史扫描必须显式 FAIL，而不是零命中即通过。"""
+    mod = _load()
+    if shutil.which("git") is None:
+        pytest.skip("没有 git")
+
+    def writer(repo):
+        (repo / "a.txt").write_text("hello\n", encoding="utf-8")
+
+    repo = _git_repo_with(tmp_path, writer)
+    (repo / "a.txt").write_text("hello2\n", encoding="utf-8")
+    subprocess.run(["git", "add", "-A"], cwd=str(repo), check=True)
+    subprocess.run(["git", "commit", "-q", "-m", "second"], cwd=str(repo), check=True)
+    shallow = tmp_path / "shallow"
+    subprocess.run(["git", "clone", "-q", "--depth", "1",
+                    "file:///" + str(repo).replace("\\", "/").lstrip("/"),
+                    str(shallow)], check=True, capture_output=True)
+    assert (shallow / ".git" / "shallow").exists(), "克隆未真正变浅，测试前提不成立"
+    with pytest.raises(mod.ShallowHistoryError):
+        mod.scan_history(str(shallow))
+    assert mod.main(["--root", str(shallow), "--history"]) == 1
+

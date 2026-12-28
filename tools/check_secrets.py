@@ -1,5 +1,5 @@
 #!/usr/bin/env python
-"""check_secrets.py — 明文令牌扫描（第二十五轮）
+"""check_secrets.py — 明文令牌扫描（第二十五/二十六轮）
 
 背景：本仓历史上把旧的 DeepSeek Key 明文写进过 9 个提交。2026-12-28 已用
 `git filter-repo --replace-text` 重写全部历史，把该 Key 换成占位符
@@ -7,11 +7,20 @@
 
 两种扫描范围：
   默认        只扫当前 Git 跟踪的文件（快，CI 每次都跑）
-  --history   额外扫全部提交对象（需要完整历史；CI 里 checkout 用 fetch-depth: 0）
+  --history   额外扫全部 blob（不看 Git 文本判定，直接读对象字节流）
+
+第二十六轮按 DeepSeek 交叉评审加固了三处真实绕过路径：
+  1. `git grep` 会按文本判定跳过二进制/被 .gitattributes 标 binary 的文件，
+     且跨行拼接（"sk-" + "xxxx"）永远抓不到 → 历史与工作树都改走 blob 字节流，
+     并加跨行字符串拼接启发式；
+  2. 浅克隆下 `rev-list` 近乎为空，历史扫描会"零命中即通过" → 检测
+     `.git/shallow`，有则直接 FAIL（SHALLOW_CLONE）；
+  3. 占位符放行原先"包含 REDACTED 即放行"，真实 Key 里塞个 x 也能蒙混 →
+     改为整段锚定：只有 sk- 之后**整段**都是占位形态才放行。
 
 判定：
   命中任一令牌格式 → FAIL（exit 1）；
-  占位符（含 REDACTED / 全 x / 省略号 / 尖括号）视为允许，不算命中。
+  整段占位形态（REDACTED / REDACTED_XXX / 全 x / 省略号 / 尖括号 / 星号）视为允许。
 
 输出纪律：只打印掩码（前 6 位 + 后 4 位 + 长度），绝不回显完整令牌。
 
@@ -32,19 +41,26 @@ import sys
 
 REPO_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
-# 令牌格式（保守：宁可漏报小众格式，也不要天天误报）
+# 令牌格式（固定前缀白名单：误报低，不靠熵检测）
 PATTERNS = [
     ("openai_style", re.compile(r"sk-[A-Za-z0-9_\-]{16,}")),
     ("github_pat", re.compile(r"github_pat_[A-Za-z0-9_]{20,}")),
     ("github_token", re.compile(r"gh[pousr]_[A-Za-z0-9]{20,}")),
     ("google_api", re.compile(r"AIza[A-Za-z0-9_\-]{30,}")),
+    ("aws_key_id", re.compile(r"AKIA[A-Z0-9]{16}")),
+    ("gitlab_token", re.compile(r"glpat-[A-Za-z0-9_\-]{20,}")),
+    ("hf_token", re.compile(r"hf_[A-Za-z0-9]{30,}")),
     ("slack_token", re.compile(r"xox[bpar]-[A-Za-z0-9\-]{10,}")),
     ("tencent_id", re.compile(r"AKID[A-Za-z0-9]{12,}")),
 ]
 
-# 允许的占位写法
-PLACEHOLDER_RE = re.compile(r"sk-[xX]+$")
-PLACEHOLDER_WORDS = ("REDACTED", "PLACEHOLDER", "YOUR_KEY", "EXAMPLE", "DUMMY", "FAKE")
+# 跨行/字符串拼接：KEY = "sk-" + "a1b2c3d4..." / 反斜杠续行 / 两段字面量紧挨着
+SPLIT_PATTERN = re.compile(
+    r"""sk-\s*["']\s*[+\\\s]{0,20}["']\s*[A-Za-z0-9_\-]{16,}""")
+
+# 整段占位形态（锚定，不允许"包含即放行"）
+PLACEHOLDER_SUFFIX_RE = re.compile(r"^(?:REDACTED(?:[_A-Z0-9]*)?|[xX]+|[*.\u2026<>·]+)$")
+PLACEHOLDER_WORDS = ("REDACTED", "PLACEHOLDER", "YOUR_KEY", "YOUR-KEY", "EXAMPLE")
 
 
 def mask(token: str) -> str:
@@ -55,18 +71,25 @@ def mask(token: str) -> str:
 
 
 def _is_placeholder(token: str) -> bool:
+    if token.startswith("sk-"):
+        suffix = token[3:]
+        return bool(PLACEHOLDER_SUFFIX_RE.match(suffix))
     upper = token.upper()
     if any(word in upper for word in PLACEHOLDER_WORDS):
-        return True
-    if PLACEHOLDER_RE.match(token):
-        return True
-    if any(ch in token for ch in "...<>*•·"):
-        return True
+        # 非 sk- 前缀的固定格式（ghp_/AIza/AKIA…）只允许整段就是占位标签
+        stripped = token
+        for prefix in ("github_pat_", "gh", "AIza", "AKIA", "glpat-", "hf_",
+                       "xoxb-", "xoxp-", "xoxa-", "xoxr-", "AKID"):
+            if token.startswith(prefix):
+                stripped = token[len(prefix):]
+                break
+        return bool(re.match(r"^[_\-]*(?:REDACTED|PLACEHOLDER|YOUR_KEY|YOUR-KEY|EXAMPLE)[_\-]*$",
+                             stripped.upper()))
     return False
 
 
 def find_tokens(text: str, where: str = "") -> list:
-    """在一段文本里找令牌，返回 [{where,type,masked}]；不做去重，位置保留。"""
+    """在一段文本里找令牌，返回 [{where,type,masked}]；位置保留。"""
     found = []
     for kind, pattern in PATTERNS:
         for match in pattern.finditer(text):
@@ -74,6 +97,9 @@ def find_tokens(text: str, where: str = "") -> list:
             if _is_placeholder(token):
                 continue
             found.append({"where": where, "type": kind, "masked": mask(token)})
+    for match in SPLIT_PATTERN.finditer(text):
+        found.append({"where": where, "type": "split_literal",
+                      "masked": mask(match.group(0))})
     return found
 
 
@@ -85,7 +111,7 @@ def _tracked_files(root: str) -> list:
 
 
 def scan_paths(root: str, files=None) -> list:
-    """扫工作树里的文件（默认只扫 Git 跟踪的）。读不动的当二进制跳过。"""
+    """扫工作树里的文件（默认只扫 Git 跟踪的）。二进制也按字节解码后扫。"""
     if files is None:
         try:
             files = _tracked_files(root)
@@ -95,37 +121,85 @@ def scan_paths(root: str, files=None) -> list:
     for rel in files:
         path = os.path.join(root, rel.replace("/", os.sep))
         try:
-            with open(path, "r", encoding="utf-8", errors="strict") as fh:
-                text = fh.read()
-        except (OSError, UnicodeDecodeError):
+            with open(path, "rb") as fh:
+                raw = fh.read()
+        except OSError:
             continue
-        findings.extend(find_tokens(text, rel))
+        findings.extend(find_tokens(raw.decode("utf-8", "replace"), rel))
     return findings
 
 
-def _git(root: str, *args: str) -> str:
-    proc = subprocess.run(["git", *args], cwd=root, capture_output=True)
-    return proc.stdout.decode("utf-8", "replace")
+def _git(root: str, *args: str) -> bytes:
+    return subprocess.run(["git", *args], cwd=root, capture_output=True).stdout
 
 
-def scan_history(root: str) -> list:
-    """扫全部提交：逐个 rev 跑 git grep，命中再回 Python 复核与掩码。"""
-    revs = _git(root, "rev-list", "--all").split()
-    if not revs:
-        return []
-    expr = []
-    for _, pattern in PATTERNS:
-        expr.extend(["-e", pattern.pattern])
+class ShallowHistoryError(RuntimeError):
+    """浅克隆：历史不完整，扫出来的"零命中"不可信。"""
+
+
+class HistoryCoverageError(RuntimeError):
+    """blob 覆盖不足：对象没解析完就结束，扫出来的"零命中"不可信。"""
+
+
+def scan_history(root: str, chunk: int = 200) -> list:
+    """扫全部历史 blob（按字节流，不跳二进制、不受 .gitattributes 影响）。"""
+    shallow = os.path.join(root, ".git", "shallow")
+    if os.path.exists(shallow):
+        raise ShallowHistoryError("SHALLOW_CLONE")
+    out = _git(root, "rev-list", "--objects", "--all").decode("utf-8", "replace")
+    mapping = {}
+    shas = []
+    for line in out.splitlines():
+        parts = line.split(" ", 1)
+        if len(parts) != 2:
+            continue
+        sha, path = parts
+        if sha not in mapping:
+            mapping[sha] = path
+            shas.append(sha)
+    if not shas:
+        raise ShallowHistoryError("NO_OBJECTS")
+
+    types = {}
+    check = subprocess.run(
+        ["git", "cat-file", "--batch-check"],
+        cwd=root, input="\n".join(shas).encode(), capture_output=True,
+    ).stdout.decode("utf-8", "replace")
+    for line in check.splitlines():
+        parts = line.split()
+        if len(parts) >= 2:
+            types[parts[0]] = parts[1]
+    blob_shas = [sha for sha in shas if types.get(sha) == "blob"]
+
     findings = []
-    for rev in revs:
-        out = _git(root, "grep", "-I", "--no-color", "-n", "-E", *expr, rev, "--")
-        for line in out.splitlines():
-            if not line.strip():
+    parsed = 0
+    for start in range(0, len(blob_shas), chunk):
+        batch = blob_shas[start:start + chunk]
+        proc = subprocess.run(
+            ["git", "cat-file", "--batch"],
+            cwd=root, input="\n".join(batch).encode(), capture_output=True)
+        data = proc.stdout
+        pos = 0
+        for sha in batch:
+            nl = data.find(b"\n", pos)
+            if nl < 0:
+                break
+            header = data[pos:nl].decode("utf-8", "replace").split()
+            pos = nl + 1
+            if len(header) < 3 or header[1] != "blob":
                 continue
-            # 形如 <rev>:<path>:<lineno>:<content>
-            parts = line.split(":", 3)
-            where = "{}:{}".format(parts[0][:8], parts[1]) if len(parts) == 4 else rev[:8]
-            findings.extend(find_tokens(line, where))
+            size = int(header[2])
+            body = data[pos:pos + size]
+            pos += size + 1
+            parsed += 1
+            text = body.decode("utf-8", "replace")
+            where = "history:{}".format(mapping.get(sha, sha[:8]))
+            findings.extend(find_tokens(text, where))
+    # 覆盖断言：解析到的 blob 数必须等于 rev-list 给出的 blob 数，
+    # 否则"零命中"只是没扫完，不能当 PASS（WorkBuddy 实测过的静默漏扫面）。
+    if parsed != len(blob_shas):
+        raise HistoryCoverageError(
+            "覆盖不足 parsed {}/{}".format(parsed, len(blob_shas)))
     return findings
 
 
@@ -141,31 +215,99 @@ def _dedupe(findings: list) -> list:
     return unique
 
 
+ALLOWLIST_NAME = os.path.join("tools", "secret_allowlist.txt")
+
+
+def load_allowlist(root: str) -> dict:
+    """白名单：只按 (路径后缀, 掩码) 精确放行，且必须写理由；默认空。"""
+    path = os.path.join(root, ALLOWLIST_NAME)
+    entries = {}
+    if not os.path.exists(path):
+        return entries
+    with open(path, "r", encoding="utf-8") as fh:
+        for line in fh:
+            line = line.rstrip("\n")
+            if not line.strip() or line.lstrip().startswith("#"):
+                continue
+            parts = line.split("\t")
+            if len(parts) < 2:
+                continue
+            suffix, masked = parts[0].strip(), parts[1].strip()
+            reason = parts[2].strip() if len(parts) > 2 else "（未写理由）"
+            entries[(suffix, masked)] = reason
+    return entries
+
+
+def _apply_allowlist(findings: list, allowlist: dict):
+    kept, skipped = [], []
+    for item in findings:
+        matched = None
+        for (suffix, masked), reason in allowlist.items():
+            if item["masked"] == masked and item["where"].endswith(suffix):
+                matched = reason
+                break
+        if matched:
+            skipped.append((item, matched))
+        else:
+            kept.append(item)
+    return kept, skipped
+
+
 def main(argv=None) -> int:
     ap = argparse.ArgumentParser(description="明文令牌扫描")
     ap.add_argument("--root", default=REPO_ROOT, help="仓库根目录")
-    ap.add_argument("--history", action="store_true", help="额外扫全部提交")
+    ap.add_argument("--history", action="store_true", help="额外扫全部 blob")
     ap.add_argument("--json", action="store_true", help="输出 JSON")
     args = ap.parse_args(argv)
 
     root = os.path.abspath(args.root)
     findings = scan_paths(root)
-    files_scanned = len(_tracked_files(root))
+    try:
+        files_scanned = len(_tracked_files(root))
+    except OSError:
+        files_scanned = 0
     scope = "工作树 {} 个跟踪文件".format(files_scanned)
     if args.history:
-        history = scan_history(root)
+        try:
+            history = scan_history(root)
+        except ShallowHistoryError as exc:
+            if args.json:
+                print(json.dumps({"ok": False, "code": str(exc), "scope": scope},
+                                 ensure_ascii=False, indent=2))
+            else:
+                print("[PinPilot] 明文令牌扫描：{}（全历史）".format(scope))
+                print("  ✗ {}：历史不完整，扫出的零命中不可信".format(exc))
+                print("  → FAIL（CI 用 fetch-depth: 0；本地先 git fetch --unshallow）")
+            return 1
+        except HistoryCoverageError as exc:
+            if args.json:
+                print(json.dumps({"ok": False, "code": str(exc), "scope": scope},
+                                 ensure_ascii=False, indent=2))
+            else:
+                print("[PinPilot] 明文令牌扫描：{}（全历史）".format(scope))
+                print("  ✗ {}：blob 没解析完，零命中不可信".format(exc))
+                print("  → FAIL（重跑一次；持续出现请查 git cat-file --batch 输出）")
+            return 1
         findings.extend(history)
-        scope += " + 全历史 {} 个提交".format(len(_git(root, "rev-list", "--all").split()))
+        blobs = len(_git(root, "rev-list", "--objects", "--all").splitlines())
+        scope += " + 全历史 {} 个对象（按字节流扫 blob）".format(blobs)
 
     findings = _dedupe(findings)
+    kept, skipped = _apply_allowlist(findings, load_allowlist(root))
+    findings = kept
 
     if args.json:
         print(json.dumps(
-            {"ok": not findings, "scope": scope, "findings": findings},
+            {"ok": not findings, "scope": scope, "findings": findings,
+             "allowlisted": [{"where": it["where"], "masked": it["masked"],
+                              "reason": why} for it, why in skipped]},
             ensure_ascii=False, indent=2))
         return 0 if not findings else 1
 
     print("[PinPilot] 明文令牌扫描：{}".format(scope))
+    if skipped:
+        print("  · 白名单放行 {} 处（tools/secret_allowlist.txt，均须写理由）".format(
+            len(skipped)))
     if findings:
         for item in findings[:20]:
             print("  ✗ {} · {} · {}".format(item["where"], item["type"], item["masked"]))

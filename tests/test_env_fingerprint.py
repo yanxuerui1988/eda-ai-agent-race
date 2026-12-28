@@ -12,9 +12,10 @@ from tests.test_server_api import _FakeHandler
 
 
 def test_collect_schema_and_no_secret_values(monkeypatch):
-    secret = "sk-" + "Z9y8X7w6V5u4T3s2R1q0P9o8N7m6"
+    # 用整段占位形态的假 Key（全 x），避免把随机串写进仓库被明文令牌守门拦住
+    secret = "sk-" + "x" * 32
     monkeypatch.setenv("DEEPSEEK_API_KEY", secret)
-    monkeypatch.setenv("DASHSCOPE_API_KEY", "sk-" + "A1b2C3d4E5f6G7h8I9j0K1l2M3n4")
+    monkeypatch.setenv("DASHSCOPE_API_KEY", "sk-" + "x" * 28)
     env = envfp.collect()
     assert env["schema_version"] == "1"
     assert env["python"]["version"]
@@ -22,7 +23,8 @@ def test_collect_schema_and_no_secret_values(monkeypatch):
     assert "DEEPSEEK_API_KEY" in env["env_names"]
     dumped = json.dumps(env, ensure_ascii=False)
     assert secret not in dumped
-    assert "A1b2C3d4E5f6G7h8I9j0K1l2M3n4" not in dumped
+    assert "DASHSCOPE_API_KEY" in env["env_names"]
+    assert "x" * 28 not in dumped
     assert "不保证" in env["note"]
     assert envfp.summary_line(env).startswith("Python ")
 
