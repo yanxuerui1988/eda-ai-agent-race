@@ -14,6 +14,8 @@ from pinpilot import server
 
 FIXTURE = os.path.join(os.path.dirname(__file__), "fixtures",
                        "xiaozhi_compact_wifi_8pin.json")
+CONFLICT_FIXTURE = os.path.join(os.path.dirname(__file__), "fixtures",
+                                "esp32s3_uart_conflict.json")
 
 
 class _FakeHandler:
@@ -69,3 +71,38 @@ def test_state_reports_busy_and_replay_missing(tmp_path, monkeypatch):
 
     server.Handler._api_replay(h, {"id": ["nonexistent-run"]})
     assert h.calls[-1][1] == 404
+
+
+def test_api_advise_returns_advices(tmp_path, monkeypatch):
+    """最近一次 parse 的网表有引脚冲突时，/api/advise 给出违规脚与替代脚（无需模型/板子）。"""
+    _reset_state(tmp_path, monkeypatch)
+    h = _FakeHandler()
+    server.Handler._api_parse(h, {"netlist": [CONFLICT_FIXTURE]})
+    assert h.calls[-1][1] == 200
+
+    h2 = _FakeHandler()
+    server.Handler._api_advise(h2, {})
+    kind, status, payload = h2.calls[-1]
+    assert kind == "json" and status == 200
+    assert payload["chip"] == "esp32s3"
+    assert payload["violation_count"] >= 1
+    assert payload["advices"]
+    bad = payload["advices"][0]
+    assert bad["pin"] == "GPIO43" and bad["kind"] == "fixed_function"
+    assert bad["reason"] and bad["candidates"]
+    assert all(c.get("pin") and c.get("reason") for c in bad["candidates"])
+
+    # 显式 chip 参数同样生效
+    h3 = _FakeHandler()
+    server.Handler._api_advise(h3, {"chip": ["esp32s3"]})
+    assert h3.calls[-1][1] == 200 and h3.calls[-1][2]["advices"]
+
+
+def test_api_advise_returns_400_before_parse(tmp_path, monkeypatch):
+    """还没 parse 时给出 400 与清晰 error，不崩。"""
+    _reset_state(tmp_path, monkeypatch)
+    h = _FakeHandler()
+    server.Handler._api_advise(h, {})
+    kind, status, payload = h.calls[-1]
+    assert kind == "json" and status == 400
+    assert "解析" in payload["error"]

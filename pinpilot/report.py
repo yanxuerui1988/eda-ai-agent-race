@@ -44,7 +44,76 @@ def _status(stage: Dict[str, Any]) -> tuple:
     return ("通过", "pass") if stage.get("ok") else ("未通过", "fail")
 
 
-def _stage_card(idx: int, stage: Dict[str, Any]) -> str:
+def _advisor_items(result: Dict[str, Any]) -> List[dict]:
+    """从静态阶段 / 结果顶层提取带整改建议的违规项（兼容无该字段的旧存档）。"""
+    containers = [result] + list(result.get("stages") or [])
+    items: List[dict] = []
+    seen = set()
+    for c in containers:
+        if not isinstance(c, dict):
+            continue
+        for key in ("violations", "suggestions", "advices"):
+            seq = c.get(key)
+            if not isinstance(seq, list):
+                continue
+            for it in seq:
+                if not isinstance(it, dict):
+                    continue
+                sug = it.get("suggestion")
+                cands = it.get("candidates")
+                if not isinstance(sug, str) or not sug.strip():
+                    if not isinstance(cands, list) or not cands:
+                        continue
+                    sug = ""
+                cands = cands if isinstance(cands, list) else []
+                sig = (str(it.get("pin") or ""), str(it.get("kind") or it.get("id") or ""),
+                       sug, str(it.get("reason") or it.get("msg") or ""))
+                if sig in seen:
+                    continue
+                seen.add(sig)
+                items.append({
+                    "pin": it.get("pin") or "",
+                    "kind": it.get("kind_label") or it.get("kind") or it.get("id") or "",
+                    "reason": it.get("reason") or it.get("msg") or "",
+                    "suggestion": sug,
+                    "candidates": cands,
+                })
+    return items
+
+
+def _advisor_panel(items: List[dict]) -> str:
+    """「整改建议（Pin Advisor）」面板：违规脚 + 原因 + 推荐替代脚列表。"""
+    if not items:
+        return ""
+    cards = []
+    for it in items:
+        pin = _esc(it["pin"]) if it["pin"] else "—"
+        kind = _esc(it["kind"]) if it["kind"] else "违规"
+        reason = _esc(it["reason"]) if it["reason"] else ""
+        sug = _esc(it["suggestion"]) if it["suggestion"] else ""
+        cands_html = ""
+        cands = [c for c in it["candidates"] if isinstance(c, dict)]
+        if cands:
+            lis = "".join(
+                f"<li><b>{_esc(c.get('pin', '—'))}</b> — {_esc(c.get('reason', ''))}</li>"
+                for c in cands
+            )
+            cands_html = f'<ul class="adv-cands">{lis}</ul>'
+        elif sug:
+            cands_html = f'<p class="adv-sug">{sug}</p>'
+        cards.append(
+            f'<div class="adv-card"><div class="adv-head">'
+            f'<span class="adv-pin">{pin}</span><span class="adv-kind">{kind}</span>'
+            f'</div>'
+            + (f'<p class="adv-reason">{reason}</p>' if reason else "")
+            + (f'<p class="adv-sug">{sug}</p>' if sug else "")
+            + cands_html + '</div>'
+        )
+    return ('<div class="advisor-panel"><h4>整改建议（Pin Advisor）</h4>'
+            + "".join(cards) + '</div>')
+
+
+def _stage_card(idx: int, stage: Dict[str, Any], advisor_html: str = "") -> str:
     label = STAGE_LABEL.get(stage["stage"], stage["stage"])
     hint = STAGE_HINT.get(stage["stage"], "")
     text, cls = _status(stage)
@@ -78,6 +147,7 @@ def _stage_card(idx: int, stage: Dict[str, Any]) -> str:
       {error_html}
       {warn_html}
       {log_html}
+      {advisor_html}
     </div>
     """
 
@@ -94,7 +164,14 @@ def build_html(result: Dict[str, Any], parsed: Dict[str, Any],
     verdict_desc = ("静态校验通过，编译/烧录/串口按实际环境执行"
                     if ok else "存在阻断项，需修版后重跑")
 
-    stage_cards = "".join(_stage_card(i + 1, s) for i, s in enumerate(stages))
+    advisor_html = _advisor_panel(_advisor_items(result))
+    has_static = any(s.get("stage") == "static" for s in stages)
+    stage_cards = "".join(
+        _stage_card(i + 1, s, advisor_html if s.get("stage") == "static" else "")
+        for i, s in enumerate(stages)
+    )
+    if advisor_html and not has_static:
+        stage_cards += f'<div class="panel advisor-standalone">{advisor_html}</div>'
 
     if errors:
         err_items = "".join(f"<li>{_esc(e)}</li>" for e in errors)
@@ -185,6 +262,20 @@ def build_html(result: Dict[str, Any], parsed: Dict[str, Any],
   td{{padding:7px 0;font-family:ui-monospace,Consolas,monospace;word-break:break-all}}
   tr+tr th,tr+tr td{{border-top:1px solid #1b2532}}
   footer{{padding:0 32px 28px;color:var(--muted);font-size:11.5px;line-height:1.7}}
+  .advisor-panel{{margin-top:12px;border:1px solid rgba(45,212,191,.35);
+      background:#0d1a1c;border-radius:10px;padding:12px;text-align:left}}
+  .advisor-panel h4{{margin:0 0 8px;font-size:12.5px;color:var(--accent);letter-spacing:.4px;
+      text-transform:none}}
+  .adv-card{{padding:8px 0;border-top:1px dashed #1b2d30;font-size:12px;line-height:1.6}}
+  .adv-card:first-of-type{{border-top:0}}
+  .adv-head{{display:flex;gap:8px;flex-wrap:wrap;align-items:center}}
+  .adv-pin{{font-family:ui-monospace,Consolas,monospace;color:var(--err);font-weight:700}}
+  .adv-kind{{color:var(--warn);font-size:11.5px}}
+  .adv-reason,.adv-sug{{margin:3px 0 0;color:var(--text)}}
+  .adv-sug{{color:var(--accent)}}
+  .adv-cands{{margin:4px 0 0;padding-left:16px;color:var(--accent)}}
+  .adv-cands b{{font-family:ui-monospace,Consolas,monospace}}
+  .advisor-standalone{{margin:0 32px 16px}}
 </style>
 </head>
 <body>

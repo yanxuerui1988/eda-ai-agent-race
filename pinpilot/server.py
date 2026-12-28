@@ -10,6 +10,7 @@
     GET  /api/ports                 可用串口列表
     GET  /api/parse?project=|netlist=&chip=
                                     读工程/网表 → 解析 → 生成 pinmap.html
+    GET  /api/advise?chip=          引脚冲突整改建议（Pin Advisor，无需模型/板子）
     GET  /api/generate?model=&goal= 用上一步的解析结果调模型生成固件（SSE 进度）
     GET  /api/verify?port=          静态→编译→烧录→串口四阶段（SSE 逐阶段进度）
     GET  /api/repair?model=&rounds= 结构化错误回灌自动改版（SSE 逐轮展示失败→回灌→重试）
@@ -35,6 +36,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from typing import Any, Dict, Optional
 from urllib.parse import parse_qs, urlparse
 
+from . import advisor
 from .codegen import CodeGenerator
 from .eda_bridge import EDABridge, EDABridgeError
 from .matrix import build_html as build_matrix_html
@@ -118,6 +120,7 @@ def _commit_parsed(parsed: Dict[str, Any], netlist_data: Dict[str, Any],
     with _STATE_LOCK:
         STATE.update({
             "parsed": parsed,
+            "netlist": netlist_data,
             "source": source,
             "pinmap": pinmap_path,
             "pinmap_stats": stats,
@@ -210,6 +213,8 @@ class Handler(BaseHTTPRequestHandler):
                 self._api_ports()
             elif path == "/api/parse":
                 self._api_parse(qs)
+            elif path == "/api/advise":
+                self._api_advise(qs)
             elif path == "/api/generate":
                 self._api_generate(qs)
             elif path == "/api/verify":
@@ -279,6 +284,17 @@ class Handler(BaseHTTPRequestHandler):
             "source": STATE.get("source"),
             "run": run.id if run else None,
         })
+
+    def _api_advise(self, qs: Dict[str, list]) -> None:
+        """引脚冲突整改建议：默认取当前状态里最近一次 parse 的网表与芯片。"""
+        with _STATE_LOCK:
+            parsed = STATE.get("parsed")
+            netlist = STATE.get("netlist") or parsed
+        if not parsed or not netlist:
+            self._json({"error": "还没有解析网表，请先调用 /api/parse（或点击「1 · 解析网表」）"}, 400)
+            return
+        chip = _one(qs, "chip") or parsed.get("chip") or ""
+        self._json(advisor.advise(netlist, chip or None))
 
     def _api_generate(self, qs: Dict[str, list]) -> None:
         if not _begin_job("generate"):
@@ -388,6 +404,7 @@ class Handler(BaseHTTPRequestHandler):
             "duration": static_result.duration,
             "errors": static_result.errors,
             "warnings": static_result.warnings,
+            "violations": static_result.violations,
         })
         for err in static_result.errors:
             self._sse("log", {"msg": f"[静态] {err}", "level": "error"})
@@ -461,7 +478,7 @@ class Handler(BaseHTTPRequestHandler):
             "stages": [
                 {"stage": s.stage, "ok": s.ok, "skipped": s.skipped,
                  "errors": s.errors, "log": s.log, "duration": s.duration,
-                 "warnings": list(s.warnings)}
+                 "warnings": list(s.warnings), "violations": list(s.violations)}
                 for s in stages
             ],
             "errors": active_errors,
@@ -877,6 +894,24 @@ UI_HTML = """<!DOCTYPE html>
   .repaircard{border:1px solid rgba(45,212,191,.35);background:#0e1a22;border-radius:8px;
       padding:8px 10px;margin-top:8px;font-size:11.5px;line-height:1.55;color:var(--accent)}
   .step.repairing .dot{background:var(--accent);animation:pulse 1s infinite}
+  /* 整改建议（Pin Advisor）：仅在静态校验发现引脚冲突时注入，无违规不占位 */
+  #advisorHost:empty{display:none}
+  .advisor-box{border-bottom:1px solid var(--line);background:#0d191c;
+      max-height:46%;overflow:auto;flex:0 0 auto}
+  .advisor-head{display:flex;align-items:center;gap:10px;padding:8px 16px;
+      border-bottom:1px solid #1b2d30;color:var(--accent);font-size:12.5px}
+  .advisor-head .badge{margin-left:auto}
+  .advisor-body{padding:8px 16px;display:grid;gap:8px}
+  .adv-card{border:1px solid rgba(45,212,191,.28);border-radius:8px;
+      background:#0b151a;padding:8px 10px;font-size:11.5px;line-height:1.55}
+  .adv-title{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+  .adv-pin{font-family:ui-monospace,Consolas,monospace;color:var(--err);font-weight:700}
+  .adv-kind{color:var(--warn);font-size:11px}
+  .adv-net{color:var(--muted);font-size:11px;font-family:ui-monospace,Consolas,monospace}
+  .adv-reason{color:var(--text);margin-top:3px}
+  .adv-cands{margin:5px 0 0;padding-left:16px;color:var(--accent)}
+  .adv-cands b{font-family:ui-monospace,Consolas,monospace}
+  .adv-none{color:var(--warn);margin-top:4px}
 </style>
 </head>
 <body>
@@ -950,6 +985,7 @@ UI_HTML = """<!DOCTYPE html>
     </section>
 
     <section class="pane">
+      <div id="advisorHost"></div>
       <div class="pane-head"><b>运行日志</b><span class="badge" id="runBadge">空闲</span></div>
       <pre id="log"></pre>
     </section>
@@ -1003,6 +1039,70 @@ function setBusy(on){
   if(on){ setRun('运行中', ''); }
 }
 
+// 整改建议（Pin Advisor）：静态校验有引脚冲突时才渲染，无违规不占位
+function clearAdvisor(){
+  var host = $('advisorHost');
+  if(host){ host.innerHTML = ''; }
+}
+function loadAdvisor(chip, fallback){
+  var q = chip ? '?chip=' + encodeURIComponent(chip) : '';
+  return fetch('/api/advise' + q).then(function(r){ return r.json(); })
+    .then(function(d){
+      if(!((d && d.advices) || []).length && fallback && fallback.length){
+        var advices = [];
+        fallback.forEach(function(v){
+          if(v && v.suggestion){
+            var m = /GPIO(\\d+)/i.exec(String(v.msg || ''));
+            advices.push({pin: m ? 'GPIO' + m[1] : (v.pin || ''),
+              kind_label: v.id || v.name || '', net: '',
+              reason: v.msg || '', candidates: [], suggestion: v.suggestion});
+          }
+        });
+        if(advices.length){ renderAdvisor({advices: advices}); return; }
+      }
+      renderAdvisor(d);
+    })
+    .catch(function(){ /* 静默：不影响主流程 */ });
+}
+function renderAdvisor(d){
+  var host = $('advisorHost');
+  if(!host) return;
+  host.innerHTML = '';
+  var advices = (d && d.advices) || [];
+  if(!advices.length) return;
+  var box = el('div', 'advisor-box');
+  var head = el('div', 'advisor-head');
+  head.appendChild(el('b', null, '整改建议（Pin Advisor）'));
+  head.appendChild(el('span', 'badge bad', advices.length + ' 处引脚冲突'));
+  box.appendChild(head);
+  var body = el('div', 'advisor-body');
+  advices.forEach(function(a){
+    var card = el('div', 'adv-card');
+    var title = el('div', 'adv-title');
+    title.appendChild(el('span', 'adv-pin', a.pin || '—'));
+    title.appendChild(el('span', 'adv-kind', a.kind_label || a.kind || '违规'));
+    if(a.net){ title.appendChild(el('span', 'adv-net', a.net)); }
+    card.appendChild(title);
+    card.appendChild(el('div', 'adv-reason', a.reason || ''));
+    var cands = a.candidates || [];
+    if(cands.length){
+      var ul = el('ul', 'adv-cands');
+      cands.forEach(function(c){
+        var li = el('li');
+        li.appendChild(el('b', null, c.pin || '—'));
+        li.appendChild(el('span', null, ' — ' + (c.reason || '')));
+        ul.appendChild(li);
+      });
+      card.appendChild(ul);
+    } else {
+      card.appendChild(el('div', 'adv-none', a.suggestion || '无可行替代脚'));
+    }
+    body.appendChild(card);
+  });
+  box.appendChild(body);
+  host.appendChild(box);
+}
+
 // 串口列表
 fetch('/api/ports').then(function(r){ return r.json(); }).then(function(d){
   var sel = $('port');
@@ -1042,6 +1142,7 @@ $('btnParse').onclick = function(){
       $('pinmap').src = '/api/artifact?kind=pinmap&t=' + Date.now();
       setRun('已解析', 'ok');
       if(d.run){ $('runId').textContent = '本次存档：runs/' + d.run; }
+      loadAdvisor(d.chip);
       loadRuns();
     })
     .catch(function(e){ log('请求异常：' + e, 'err'); })
@@ -1093,6 +1194,10 @@ $('btnVerify').onclick = function(){
       log('▶ ' + d.stage + ' 开始');
     } else {
       setStep(d.stage, d.status);
+      if(d.stage === 'static'){
+        if(d.status === 'pass'){ clearAdvisor(); }
+        else if(d.status === 'fail'){ loadAdvisor('', d.violations || []); }
+      }
       var mark = d.status === 'pass' ? 'PASS' : (d.status === 'fail' ? 'FAIL' : 'SKIP');
       log('■ ' + d.stage + ' ' + mark + ' ' + (d.duration || 0) + 's',
           d.status === 'pass' ? 'ok' : (d.status === 'fail' ? 'err' : ''));
@@ -1243,6 +1348,7 @@ function runCard(r){
         $('parseInfo').textContent = d.chip + ' · ' + d.pins + ' 引脚（复跑）';
         $('pinmap').src = '/api/artifact?kind=pinmap&t=' + Date.now();
         $('runId').textContent = '本次存档：runs/' + d.run;
+        loadAdvisor(d.chip);
         $('hist').classList.remove('open');
         loadRuns();
       }).catch(function(e){ setBusy(false); log('复跑异常：' + e, 'err'); });

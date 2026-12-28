@@ -51,7 +51,7 @@
 6. `demo_pinpilot_eda.mp4`（96.32 s）——**主推演示片**：全程屏幕录屏 AI 调 `lceda-pro` 在嘉立创 EDA 专业版里真实画板：原理图 15 器件 / 54 导线 / 11 NC / DRC 0 → 导出网表 → PCB 导入 / 1800×1200 mil 板框 / 布局 / 自动布线（真实 81 s，画面标倍速）/ 底层 GND 铺铜 / DRC 0；抖音 `https://www.douyin.com/video/7723436441635720463`。
 7. `demo_pinpilot_short.mp4`（116.27 s，已被传播活动驳回，仅存档）——钩子 → 解析 → 出码 → 四阶段 → 实拍灯效 → 失败回灌 → 8 脚回读 → 成绩单（含不利数据）。
 8. `demo_pinpilot_err.mp4`（71.78 s）——编译失败 → 结构化回灌 → 一轮通过。
-9. `python -m pinpilot.cli advise --netlist tests/fixtures/esp32s3_uart_conflict.json --chip esp32s3`——现场把「判负」升级成「可执行整改方案」：给出违规脚、原因与最多 3 个替代脚，`--apply` 生成修正副本。
+9. `python -m pinpilot.cli advise --netlist tests/fixtures/esp32s3_uart_conflict.json --chip esp32s3`——现场把「判负」升级成「可执行整改方案」：给出违规脚、原因与最多 3 个替代脚，`--apply` 生成修正副本；Web 控制台 `/api/advise` 与体检报告静态阶段同步展示「整改建议（Pin Advisor）」。
 
 只想看一次真机：`runs/20261225-092229-esp32s3-web`（9 阶段 PASS 529.8 s，含 prompt 原文与生成代码；该目录不入库，公开证据见 `docs/pinmap_xiaozhi_8pin.html` + `hil/xiaozhi_8pin_test/`）。
 
@@ -69,7 +69,7 @@
 | 上板 · 模型产物（Case3，ESP-01 模组，COM4） | **5 家全部上板尝试：2 家四阶段全 PASS（仅握手标记）/ 2 家串口 FAIL / 1 家静态 + 编译 FAIL 未烧录**：**DeepSeek**（12-25）static 0.01s / compile 13.59s / upload 26.93s / serial 0.53s；**siliconflow**（12-26 下午）static 0.01s / compile 24.27s / upload 27.04s / serial 0.27s，均回读 `PINPilot_OK:AT`；**moonshot** static 0.01 / compile 15.96 / upload 27.22 / serial FAIL 15.48s（15.0s 内未收到标记；只在 `doJoin()` 返回 true 后打印，自己发 AT 等 OK 等不到）；**zhipu** static FAIL 2 条（GPIO0 不在网表允许脚、对 UART0 脚 `pinMode(1)`）+ compile 68.87 / upload 27.68 / serial FAIL 15.43s（`pinMode(1, OUTPUT)` 后又 `SoftwareSerial(0,1)` 占用 UART0 TX，把 Serial 标记弄没）；**qwen** static FAIL（把 GPIO2 当脚号）+ compile FAIL 7.31s（`'GPIO2' was not declared in this scope`），未烧录。**边界**：全链 PASS 只证明上板握手标记，不算真 AT 配网成功；烧录前 COM4 实测 `AT+GMR` = 1.7.5.0 / SDK 3.0.5(b29dcd3) / Bin 1.7.5，`hil_case3` 会覆盖烧写，故为各产物自身上板测试 | `docs/report_case3_hil_esp01.json`、`docs/report_case3_hil_esp01_{siliconflow,moonshot,zhipu,qwen}.json` / `.html`、`tools/hil_case3.py`、`docs/真机实测记录.md` 第十五节 |
 | 上板 · 真 AT 配网（官方 AT 1.7.5.0 + 外部主控；PC 版与 ESP32-Classic MCU 板版各 1 项 PASS） | **2 项 PASS**：① 外部主控＝本机 USB-UART（`tools/at_case3_real.py`，ESP-01 模组）：`AT+CWMODE=1` → `AT+CWJAP` 6.07s（`WIFI CONNECTED` + `WIFI GOT IP` + `OK`）→ `STAIP 192.168.1.252` → `PINPilot_OK:AT`；② 外部主控＝**ESP32-Classic（ESP32-D0WD-V3）MCU 开发板**（UART2 GPIO22←ESP-12F TX / GPIO23→ESP-12F RX，`hil/at_host_esp32/` + `tools/at_case3_real_mcu.py --variant esp32`，被控 ESP-12F / 4MB / MAC `50:02:91:7b:8f:99`）：`AT+CWMODE=1` → `AT+CWJAP` 5.90s（`WIFI CONNECTED` + `WIFI GOT IP` + `OK`）→ `STAIP 192.168.1.4` → `PINPilot_OK:AT`（2026-12-26）。**跑的是官方 AT 固件，不冒充模型产物**；ESP32-S3 当主控的固件与驱动已入库、**板端未复测** | `docs/report_case3_at_real.json` / `.html`、`docs/report_case3_at_real_mcu_esp32.json` / `.html`、`tools/at_case3_real.py`、`tools/at_case3_real_mcu.py`、`hil/at_host_esp32/`、`hil/at_host_esp32s3/` |
 | 上板 · 8 脚全外设（ESP32-S3）+ 真实开源工程 | **PASS**：小智 8 脚 I2C `0x3C` + 麦 RMS + 喇叭音调 + `PINPILOT_8PIN_OK`（9 阶段 529.8 s）；真实开源工程四项 PASS（static 0.00 / compile 74.99 / upload 8.49 / serial 0.59 s） | `docs/pinmap_xiaozhi_8pin.html`、`hil/xiaozhi_8pin_test/`、`docs/report_yuzuki_esp32s3.html` |
-| 离线回归 | **111 项全过**（`PINPILOT_MOCK=1 pytest tests -q`） | 本地一条命令 |
+| 离线回归 | **115 项全过**（`PINPILOT_MOCK=1 pytest tests -q`） | 本地一条命令 |
 | 修复守门是否真拦 | **3/3 符合预期**（删无关宏→拦、换引脚实参→拦、只改报错符号→放行） | `docs/guard_evidence.txt`（`python tools/guard_demo.py`） |
 
 > 一句话：**网表给假设，编译给门槛，板子给判据；串口回读才算完。** 不承诺模型照网表写；承诺偏离可发现、失败可回灌、整链 PASS 只能由串口回读产生。我们不把三层的数字混着报。
@@ -111,13 +111,13 @@ PinPilot 把**工程网表作为 AI 上下文**，把**实物板作为验证终�
 - ✅ 失败时把错误回灌模型自动改版重验（Workflow 闭环）
 - ✅ 同套 Workflow 覆盖 ESP32-S3 / ESP32 / ESP8266 / ESP-01 四种芯片
 - ✅ 引脚映射可视化：`viz` 子命令输出离线单文件 HTML，芯片引脚 ↔ 外设节点连线可交互，重复占用 / strapping / 保留脚 / 仅输入脚当场标红
-- ✅ 本地 Web 控制台：`serve` 子命令起一个只监听回环地址的控制台，浏览器里点四步走完「解析 → 生成 → 编译烧录 → 串口回读 → 结构化错误回灌自动修复」，进度与日志实时推送（SSE），零前端框架、零外网依赖；支持历史存档「一键复跑」与并发任务保护
+- ✅ 本地 Web 控制台：`serve` 子命令起一个只监听回环地址的控制台，浏览器里点四步走完「解析 → 生成 → 编译烧录 → 串口回读 → 结构化错误回灌自动修复」，进度与日志实时推送（SSE），零前端框架、零外网依赖；支持历史存档「一键复跑」与并发任务保护；静态校验有引脚冲突时直接显示「整改建议（Pin Advisor）」
 - ✅ 内置芯片手册约束：4 款芯片的引脚能力（ADC 通道 / DAC / 触摸 / strapping / 保留脚 / 固定功能）落成本地 JSON，生成前作为硬约束注入 prompt，生成后逐脚审计；「把 LED 接到 U0TXD 上」这类会导致串口哑掉的工程，编译前就被拦下
 - ✅ 结构化错误回灌：验证不通过时不把整段日志甩给模型，而是拆成「错误类别 + 文件:行:列 + 报错原文 + 出错那行源码」再回灌，只让它修这些错；修复后重验，直到通过或到轮数上限
 - ✅ **MCP 工具服务（工具生态）**：`python -m pinpilot.mcp_server` 起一个 MCP（Model Context Protocol）stdio 服务，把 `parse / generate / verify / pins` 四个能力暴露给任意支持 MCP 的 AI 客户端（Claude Desktop、Cursor、各类 Agent 宿主），**零第三方依赖**（自实现换行分隔 JSON-RPC 2.0）；自检 `python tools/mcp_smoke.py` 9 步全通过，记录 `docs/mcp_smoke.txt`
 - ✅ **修复守门（两层）**：回灌稿还要过确定性检查——抽出修复前后的 `#define`、外设初始化调用（`pinMode / Wire.begin / SPI.begin / Serial*.begin / ledc* / WiFi.begin`）**及其引脚实参**，两类都判违规：① 删掉与报错无关的符号；② 函数还在但引脚实参被换号（`Wire.begin(41,42)` → `Wire.begin(4,5)`，编译能过、硬件静默失效）。违规模一次、带硬约束重出一稿，仍违规则拒绝应用、保留上一版（宁可继续失败，也不交付少一截的固件）。不到语义级：逻辑/时序被改坏仍靠编译 + 串口回读兜底
 - ✅ **静态规则库 34 条（编号可查、逐条单测）**：`pinpilot/rules.py` 把静态校验收成一张表——**代码约定 C01–C19**（符号化引脚宏、`pinMode(GPIO2…)`、混用 ESP-IDF API、对 UART0 脚做 GPIO、仅输入脚当输出/PWM、`analogRead` 无 ADC 脚、打印标记前 `Serial.begin`/`delay`/延时超串口窗口、两宏同脚、宏重定义…）、**网表/手册 N01–N14**（不存在的脚、Flash/PSRAM 保留脚、UART0 固定脚被占、仅输入当输出、需要采样却无 ADC、strapping、模组差异、网表同脚重复、I2C SDA=SCL、UART TX=RX、ADC2+Wi-Fi 互斥…）、**交叉 X01**（网表外设脚没在生成代码里出现——case1 五家都没用 GPIO15 就是它抓的）。`error` 19 条阻断、`warn` 15 条只提示，编号与依据全表见 `docs/规则库.md`（`python tools/make_rules_doc.py` 从代码生成，不手写）
-- ✅ **引脚冲突自动整改建议（Pin Advisor）**：`pinpilot/advisor.py` 复用芯片手册 `caps/find` 与引脚复用表，对 strapping 脚被当输出、仅输入脚被驱动、保留/不存在脚、UART0 等固定功能被占等违规给出违规脚、原因一句话与最多 3 个推荐替代脚（普通可输出 GPIO 优先，避开已占用/仅输入/固定功能/不可用脚，每候选附一句理由，无可行候选时明确说明）；`Verifier.static_check` 的静态违规项带 `suggestion` 字段，`apply_advice` 生成不覆盖原文件的修正副本
+- ✅ **引脚冲突自动整改建议（Pin Advisor）**：`pinpilot/advisor.py` 复用芯片手册 `caps/find` 与引脚复用表，对 strapping 脚被当输出、仅输入脚被驱动、保留/不存在脚、UART0 等固定功能被占等违规给出违规脚、原因一句话与最多 3 个推荐替代脚（普通可输出 GPIO 优先，避开已占用/仅输入/固定功能/不可用脚，每候选附一句理由，无可行候选时明确说明）；`Verifier.static_check` 的静态违规项带 `suggestion` 字段，`apply_advice` 生成不覆盖原文件的修正副本；控制台 `GET /api/advise` 与体检报告静态阶段同步显示「整改建议（Pin Advisor）」（无违规不占位，旧存档无该字段保持原样）
 
 ## 整体架构
 
@@ -308,7 +308,16 @@ python -m pinpilot.cli serve            # 默认 http://127.0.0.1:8770/
 
 只监听回环地址，工程文件不出本机；前后端都是标准库，没有前端框架、没有构建步骤。
 
-**可视化**——右栏三段并排：引脚映射 SVG（按外设元件分组、显示 SSD1306/INMP441 等器件型号、冲突引脚标红、点击看网表原始行）、固件代码全文、带时间戳的运行日志；验证后自动生成单文件体检报告（`/api/artifact?kind=report`）。另有多厂商实测矩阵页 `/api/matrix`（或 `docs/provider_matrix.html`）。
+**可视化**——右栏三段并排：引脚映射 SVG（按外设元件分组、显示 SSD1306/INMP441 等器件型号、冲突引脚标红、点击看网表原始行）、固件代码全文、带时间戳的运行日志；静态校验发现引脚冲突时，日志上方按需显示「整改建议（Pin Advisor）」区（违规脚、原因与推荐替代脚，无违规不占位）；验证后自动生成单文件体检报告（`/api/artifact?kind=report`，静态阶段同样带「整改建议（Pin Advisor）」面板）。另有多厂商实测矩阵页 `/api/matrix`（或 `docs/provider_matrix.html`）。
+
+**控制台 API**（全部 `GET`，只监听 127.0.0.1，完整列表见 `pinpilot/server.py` 顶部）：
+
+| 路径 | 用途 |
+|---|---|
+| `/api/parse?netlist=\|project=&chip=` | 读工程/网表 → 解析 → 生成引脚图与存档 |
+| `/api/advise?chip=` | 引脚冲突整改建议（Pin Advisor；默认取最近一次 parse 的网表与芯片，无需模型/板子，未解析返回 400） |
+| `/api/verify?port=` | 静态 → 编译 → 烧录 → 串口回读（SSE，静态阶段附 `violations`） |
+| `/api/artifact?kind=pinmap\|report` | 返回已生成的引脚图 / 体检报告 HTML |
 
 **可交互**——左侧点四步走完整个闭环，每步都是真实执行、进度用 SSE 实时推：
 
@@ -397,6 +406,7 @@ esp32-pinpilot/
 │   ├── test_server_api.py
 │   ├── test_rules_library.py  规则库 34 条逐条正例（error 必拦 / warn 不阻断）
 │   ├── test_advisor.py        引脚冲突自动整改建议（strapping/仅输入/已占用/无候选/apply 复验/四芯片）
+│   ├── test_report_advisor.py 体检报告整改建议面板（含旧存档兼容）
 │   ├── test_eprj3_real_sample.py  真实 .eprj3 样例 → 导出网表 → 引脚复用
 │   └── fixtures/             网表样例（含真实 `.eprj2` / `.eprj3` / 开源工程 / 8 脚全外设导出）
 ├── samples/                  真实 .eprj3 文件夹工程样例（Case2 ESP-12F，编辑器画出）
@@ -409,7 +419,7 @@ esp32-pinpilot/
 
 | 想核验什么 | 直接看 / 直接跑 |
 |---|---|
-| 离线回归（无需 Key / 板子） | `PINPILOT_MOCK=1 python -m pytest tests -q`（条数以现跑为准；含材料一致性自检 8 条、引脚冲突自动整改建议 9 条，共 111 passed）；CI：`.github/workflows/ci.yml`（GitHub Actions 每次 push 跑同一条回归 + `python tools/make_rules_doc.py --check` + `python tools/check_materials.py`） |
+| 离线回归（无需 Key / 板子） | `PINPILOT_MOCK=1 python -m pytest tests -q`（条数以现跑为准；含材料一致性自检 8 条、引脚冲突自动整改建议 9 条、控制台与报告整改建议展示 4 条，共 115 passed）；CI：`.github/workflows/ci.yml`（GitHub Actions 每次 push 跑同一条回归 + `python tools/make_rules_doc.py --check` + `python tools/check_materials.py`） |
 | 静态规则库（34 条：error 19 / warn 15） | `docs/规则库.md`、`pinpilot/rules.py`、`tests/test_rules_library.py`（每条规则至少一个正例） |
 | 真实 EDA 网表接入 | `samples/eprj3_case2_esp8266/`（真实 `.eprj3` 工程）→ `tests/fixtures/case2_esp8266_eprj3.protel2.net`（CLI 导出）、`tests/fixtures/quickstart_netlist.protel2.net`（`.eprj2` CLI 导出）、`tests/fixtures/yuzuki_esp32s3.net`（真实开源工程） |
 | 5 家 × 3 案例横评 | `docs/provider_matrix.html`、`docs/provider_bench.json`、`python tools/bench_providers.py deepseek qwen zhipu siliconflow moonshot` |
