@@ -121,6 +121,36 @@ def test_write_bundle_files(tmp_path):
     assert net["meta"]["note"].startswith("只保留主控元件")
 
 
+def test_minimal_netlist_keeps_non_mcu_pins():
+    """保真：同一 net 上的非主控 pin 与相关器件必须保留，否则器件/引脚判据会丢。"""
+    b = casepack.build_bundle("case2_siliconflow", root=REPO)
+    net = b["netlist"]
+    assert net["fidelity_scope"] == "partial_static_only"
+    assert net["kept_nets"] >= 1 and net["pruned_nets"] >= 1
+    assert net["kept_components"] >= 2      # 主控 + 至少一个电阻/LED
+    raw = net["raw"]
+    refs = [c["ref"] for c in raw["components"]]
+    assert "U1" in refs and len(refs) > 1
+    # 保留的 net 里必须既有主控脚也有非主控脚
+    mixed = [n for n in raw["nets"]
+             if any(p["component"] == "U1" for p in n["pins"])
+             and any(p["component"] != "U1" for p in n["pins"])]
+    assert mixed, "同 net 的非主控 pin 被裁掉了"
+
+
+def test_bindings_gate_pass():
+    """重放绑定：缺哈希只能标 unverified，不能算 PASS。"""
+    b = casepack.build_bundle("case2_siliconflow", root=REPO)
+    bd = b["bindings"]
+    assert bd["expected_schema"] == "1"
+    assert len(bd["rulepack_hash"]) == 64 and len(bd["code_sha256"]) == 64
+    assert len(bd["netlist_sha256"]) == 64
+    assert "mismatch" in bd["criteria"] and "unverified" in bd["criteria"]
+    assert "离线" in bd["verification_scope"]
+    run_ok = casepack.build_bundle("case3_zhipu", root=REPO)
+    assert "可重放" in run_ok["bindings"]["verification_scope"]
+
+
 def test_cli_case_json_contract(tmp_path):
     p = _cli(["reproduce", "--case", "case2_siliconflow", "--json"], cwd=tmp_path)
     assert p.returncode == 0, p.stderr

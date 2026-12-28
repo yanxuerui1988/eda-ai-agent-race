@@ -209,9 +209,10 @@ def _minimal_netlist(path: Optional[str]) -> Dict[str, Any]:
                 if _MCU_HINT.search(str(c.get("value") or "") + " " + str(c.get("model") or ""))]
     pins: List[Dict[str, str]] = []
     kept_nets: List[Dict[str, Any]] = []
+    used_refs: List[str] = [r for r in mcu_refs]
     for net in nets:
-        hit = [p for p in (net.get("pins") or [])
-               if isinstance(p, dict) and str(p.get("component")) in mcu_refs]
+        all_pins = [p for p in (net.get("pins") or []) if isinstance(p, dict)]
+        hit = [p for p in all_pins if str(p.get("component")) in mcu_refs]
         if not hit:
             continue
         for p in hit:
@@ -222,16 +223,26 @@ def _minimal_netlist(path: Optional[str]) -> Dict[str, Any]:
                 "direction": "",
                 "component": str(p.get("component") or ""),
             })
-        kept_nets.append({"name": net.get("name"), "pins": hit})
-    kept_comps = [c for c in comps if str(c.get("ref")) in mcu_refs]
+        # 保真：同一 net 上的非主控 pin 一并保留（否则器件/引脚判据会丢）
+        kept_nets.append({"name": net.get("name"), "pins": all_pins})
+        for p in all_pins:
+            ref = str(p.get("component") or "")
+            if ref and ref not in used_refs:
+                used_refs.append(ref)
+    kept_comps = [c for c in comps if str(c.get("ref")) in used_refs]
     return {
         "available": bool(pins),
         "chip": chip,
         "pins": pins,
         "pin_count": len(pins),
         "raw": {"components": kept_comps, "nets": kept_nets},
+        "kept_nets": len(kept_nets),
+        "pruned_nets": max(0, len(nets) - len(kept_nets)),
+        "kept_components": len(kept_comps),
+        "fidelity_scope": "partial_static_only",
         "reason": "" if pins else "网表里没有主控元件的连接",
-        "note": "最小复现网表：只保留主控元件与其所在 net，可直接再喂给解析器",
+        "note": ("最小复现网表：只保留主控元件与其所在 net，net 上的非主控 pin 与相关器件 ref/value "
+                 "一并保留（保真）；仍属局部静态复现，不等同全量网表"),
     }
 
 
@@ -432,6 +443,7 @@ def build_bundle(case_id: str, root: Optional[str] = None,
         "diagnostics": _diagnostics(stages, failing),
         "netlist": dict(netlist, source_rel=net_rel),
         "code": code,
+        "bindings": _bindings(code, netlist_path, needs_hw),
         "replay": {"commands": commands,
                    "offline_static": bool(code.get("available")),
                    "needs_hardware": needs_hw,
@@ -446,12 +458,34 @@ def build_bundle(case_id: str, root: Optional[str] = None,
     return bundle
 
 
+def _bindings(code: Dict[str, Any], netlist_path: Optional[str],
+              needs_hw: bool) -> Dict[str, Any]:
+    """重放绑定：缺哪项就只能标 unverified，不能算 PASS。"""
+    from . import rulepack
+    try:
+        rp_hash = rulepack.current_hash()
+    except Exception:  # noqa: BLE001 - 快照缺失不应让复现包直接失败
+        rp_hash = ""
+    return {
+        "expected_schema": SCHEMA_VERSION,
+        "rulepack_hash": rp_hash,
+        "code_sha256": code.get("sha256") or "",
+        "netlist_sha256": _sha256(netlist_path) if netlist_path else "",
+        "verification_scope": ("static+compile（离线）" if needs_hw
+                               else "static+compile+upload/serial（板端可重放）"),
+        "criteria": ("代码/网表 sha256 不符 → mismatch；rulepack hash 不同 → rulepack_mismatch（不可比）；"
+                     "缺任一绑定 → unverified；阶段 status/ok/skip + 诊断码 + 规则编号集合全匹配"
+                     "且 scope 一致才 PASS"),
+    }
+
+
 def replay_markdown(bundle: Dict[str, Any]) -> str:
     """把复现包写成一份可直接贴进答辩材料的 Markdown。"""
     if bundle.get("status") != "ok":
         return "# 失败复现包\n\n样本未定位：{}\n\n候选：{}\n".format(
             bundle.get("note", ""), ", ".join(bundle.get("candidates") or []) or "（无）")
     exp = bundle["expected"]
+    b = bundle.get("bindings") or {}
     lines = [
         f"# 失败复现包 · {bundle['case_id']}",
         "",
@@ -461,6 +495,13 @@ def replay_markdown(bundle: Dict[str, Any]) -> str:
         f"- 预期结论：{'通过' if exp['ok'] else '未通过'}"
         + (f"（失败阶段 `{exp['failing_stage']}`）" if exp["failing_stage"] else ""),
         f"- 判定说明：{exp['verdict']}",
+        "",
+        "## 重放绑定（缺绑定只能标 unverified，不能算 PASS）",
+        "",
+        f"- 预期口径版本：`{b.get('expected_schema','')}`；规则包 hash：`{(b.get('rulepack_hash') or '（缺失）')[:16]}`…",
+        f"- 代码 sha256：`{(b.get('code_sha256') or '（缺失）')[:16]}`…；网表 sha256：`{(b.get('netlist_sha256') or '（缺失）')[:16]}`…",
+        f"- 验证范围：{b.get('verification_scope','')}",
+        f"- 判定：{b.get('criteria','')}",
         "",
         "## 阶段记录",
         "",
@@ -570,7 +611,8 @@ def bundle_lines(bundle: Dict[str, Any]) -> List[str]:
             len(st["errors"]), len(st["warnings"])))
     net = bundle["netlist"]
     out.append("最小网表：{}".format(
-        f"{net.get('pin_count')} 条 GPIO（{net.get('source_rel')}）"
+        f"{net.get('pin_count')} 条 GPIO（{net.get('source_rel')}）；保留 net {net.get('kept_nets')} / 裁掉 {net.get('pruned_nets')}，"
+        f"器件 {net.get('kept_components')}，保真范围 {net.get('fidelity_scope')}"
         if net.get("available") else net.get("reason", "无")))
     code = bundle["code"]
     out.append("代码：{}".format(
@@ -583,5 +625,11 @@ def bundle_lines(bundle: Dict[str, Any]) -> List[str]:
     out.append("排查码：{} 规则 {}".format(
         bundle["diagnostics"]["stage_hint_code"] or "-",
         "、".join(bundle["diagnostics"]["rule_ids"]) or "-"))
+    bd = bundle.get("bindings") or {}
+    out.append("重放绑定：rulepack {} 代码 {} 网表 {} 范围 {}".format(
+        (bd.get("rulepack_hash") or "缺失")[:12],
+        (bd.get("code_sha256") or "缺失")[:12],
+        (bd.get("netlist_sha256") or "缺失")[:12],
+        bd.get("verification_scope") or "-"))
     out.append(bundle["note"])
     return out
