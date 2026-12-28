@@ -623,7 +623,9 @@ def catalog() -> List[Dict[str, str]]:
 
 
 def evaluate(code: str, parsed: Dict[str, Any]) -> Dict[str, Any]:
-    """跑全量静态规则，返回阻断项、提示项与逐条命中明细。"""
+    """跑全量静态规则，返回阻断项、提示项与逐条命中明细（含 suggestion）。"""
+    from . import advisor  # 延迟导入，避免与规则构建阶段的模块耦合
+
     ctx = build_context(code or "", parsed or {})
     errors: List[str] = []
     warnings: List[str] = []
@@ -636,4 +638,6 @@ def evaluate(code: str, parsed: Dict[str, Any]) -> Dict[str, Any]:
                 errors.append(msg)
             else:
                 warnings.append(f"[{rule.id}] {msg}")
-    return {"errors": errors, "warnings": warnings, "hits": hits}
+    # 只附加 suggestion 字段，不改规则条数、级别与判定口径
+    return {"errors": errors, "warnings": warnings,
+            "hits": advisor.attach_suggestions(hits, parsed or {})}

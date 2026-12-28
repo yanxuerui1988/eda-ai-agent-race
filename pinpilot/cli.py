@@ -83,6 +83,31 @@ def cmd_viz(args) -> int:
     return 0
 
 
+def cmd_advise(args) -> int:
+    """引脚冲突自动整改建议：给出替代脚；--apply 生成修正副本，不覆盖原网表。"""
+    from . import advisor
+
+    nl = _load_netlist(args)
+    result = advisor.advise(nl, args.chip)
+    if args.apply:
+        out = args.out or (os.path.splitext(args.netlist)[0] + "_advised.json")
+        fixed = advisor.apply_advice(nl, result["advices"])
+        with open(out, "w", encoding="utf-8") as fh:
+            json.dump(fixed, fh, ensure_ascii=False, indent=2)
+        print(f"[PinPilot] 芯片={result['chip']} 引脚类违规 {result['violation_count']} 条，"
+              f"修正副本已写入: {out}")
+        for a in result["advices"]:
+            dest = a["candidates"][0]["pin"] if a["candidates"] else "无可行替代脚"
+            print(f"  - {a['pin']}（{a['kind_label']}）→ {dest}")
+        return 0
+    if args.out:
+        with open(args.out, "w", encoding="utf-8") as fh:
+            json.dump(result, fh, ensure_ascii=False, indent=2)
+        print(f"[PinPilot] 整改建议已写入: {args.out}")
+    print(json.dumps(result, ensure_ascii=False, indent=2))
+    return 0
+
+
 def cmd_pins(args) -> int:
     """查芯片手册：整片摘要 / 单脚能力 / 按需求找脚。"""
     from . import datasheet as ds
@@ -362,6 +387,15 @@ def build_parser() -> argparse.ArgumentParser:
     sp_srv.add_argument("--host", default="127.0.0.1", help="只建议用回环地址")
     sp_srv.add_argument("--port", type=int, default=8770)
     sp_srv.set_defaults(func=cmd_serve)
+
+    from . import datasheet as _ds
+    sp_adv = sub.add_parser("advise", help="引脚冲突自动整改建议（给出替代脚，可选生成修正副本）")
+    sp_adv.add_argument("--netlist", required=True, help="网表 JSON（或 Protel2 文本网表）")
+    sp_adv.add_argument("--chip", required=True, choices=_ds.available(), help="芯片型号")
+    sp_adv.add_argument("--apply", action="store_true",
+                        help="按首推候选生成修正副本（不覆盖原网表）")
+    sp_adv.add_argument("--out", help="输出路径：--apply 时为修正网表 JSON，否则为建议报告 JSON")
+    sp_adv.set_defaults(func=cmd_advise)
 
     sp_pin = sub.add_parser("pins", help="查芯片手册：引脚能力 / 按需求找脚")
     sp_pin.add_argument("--chip", default="", help="芯片型号；留空列出已收录芯片")
