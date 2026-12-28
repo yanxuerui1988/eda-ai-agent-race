@@ -46,10 +46,11 @@ def _read_json(path: str) -> Optional[Any]:
 
 
 def _sha256(path: str) -> str:
+    """按规范化换行（CRLF→LF）计算，保证 Linux/Windows 检出后哈希一致。"""
     h = hashlib.sha256()
     with open(path, "rb") as fh:
         for chunk in iter(lambda: fh.read(1 << 16), b""):
-            h.update(chunk)
+            h.update(chunk.replace(b"\r\n", b"\n"))
     return h.hexdigest()
 
 

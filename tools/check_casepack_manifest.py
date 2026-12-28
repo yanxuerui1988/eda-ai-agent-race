@@ -22,7 +22,7 @@ def _sha256(path: str) -> str:
     h = hashlib.sha256()
     with open(path, "rb") as fh:
         for chunk in iter(lambda: fh.read(65536), b""):
-            h.update(chunk)
+            h.update(chunk.replace(b"\r\n", b"\n"))  # 与 casepack._sha256 同口径
     return h.hexdigest()
 
 
