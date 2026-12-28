@@ -517,6 +517,16 @@ def cmd_reproduce(args) -> int:
                 print("  已写出：" + "、".join(os.path.basename(w) for w in written))
         if bundle.get("status") != "ok":
             return 1
+        if getattr(args, "run", False):
+            from . import runner
+            run_out = out_dir or os.path.join(os.getcwd(), "reproduce_run", bundle.get("case_id") or "case")
+            run_res = runner.run_bundle(bundle, run_out, root=root or "")
+            if getattr(args, "json", False):
+                print(json.dumps(run_res, ensure_ascii=False, indent=2))
+            else:
+                for line in runner.lines(run_res):
+                    print(line)
+            return runner.status_exit(run_res)
         if getattr(args, "replay", False):
             from . import replay as replay_mod
             actual = replay_mod.run_replay(bundle, root=root)
@@ -821,6 +831,8 @@ def build_parser() -> argparse.ArgumentParser:
     sp_rep2.add_argument("--json", action="store_true", help="输出完整 JSON（schema_version=1）")
     sp_rep2.add_argument("--case", default="",
                          help="失败复现包：runs/ 存档 id 或 docs/report_*.json 关键词（如 case2_siliconflow）")
+    sp_rep2.add_argument("--run", action="store_true",
+                         help="一键跑：先查 python/arduino-cli/板包，缺即 SKIPPED_ENV_MISSING（exit 3），不伪造结论")
     sp_rep2.add_argument("--replay", action="store_true",
                          help="实跑静态阶段并从产物派生 actual（只覆盖 static）")
     sp_rep2.add_argument("--actual-out", default="",

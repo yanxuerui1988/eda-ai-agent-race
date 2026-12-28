@@ -350,3 +350,66 @@ def test_replay_commands_point_into_out_dir_only():
     assert any("<out_dir>/code.ino" in c for c in cmds)
     assert any("--netlist \"<out_dir>/netlist.json\"" in c and "--code" in c for c in cmds)
     assert not any(REPO in c for c in cmds)
+
+def test_runner_skips_when_prereq_missing(tmp_path):
+    """缺前置（arduino-cli）必须 SKIPPED_ENV_MISSING，一条命令都不跑、不给任何判定。"""
+    from pinpilot import runner
+    b = casepack.build_bundle("case3_hil_esp01_zhipu", root=REPO)
+    env = {"python": sys.executable, "arduino_cli": "", "missing": ["arduino-cli"],
+           "cores": [], "hint": ["未找到 arduino-cli"]}
+    res = runner.run_bundle(b, str(tmp_path / "out"), root=REPO, env=env)
+    assert res["status"] == runner.STATUS_SKIP
+    assert res["steps"] == [] and res["verdict"] is None
+    assert "arduino-cli" in res["note"]
+    assert runner.status_exit(res) == 3
+
+
+def test_runner_probe_reports_missing_arduino_cli():
+    """探针要如实报缺失，并把安装提示带出来。"""
+    from pinpilot import runner
+    info = runner.probe_env(python=sys.executable, arduino_cli="C:/definitely/not/here.exe")
+    assert "arduino-cli" in info["missing"]
+    assert info["hint"]
+
+
+def test_runner_cli_run_exit_3_when_env_missing(tmp_path):
+    """CLI --run 在缺前置时退出码必须是 3，不能是 0（否则会被读成跑通了）。"""
+    env = dict(os.environ)
+    env["ARDUINO_CLI"] = str(tmp_path / "no-such-arduino-cli.exe")
+    p = subprocess.run([sys.executable, "-m", "pinpilot.cli", "reproduce",
+                        "--case", "case3_hil_esp01_zhipu", "--run",
+                        "--out", str(tmp_path / "b")],
+                       cwd=REPO, capture_output=True, text=True, env=env, timeout=180)
+    assert p.returncode == 3, p.stdout + p.stderr
+    assert "SKIPPED_ENV_MISSING" in p.stdout
+
+
+def test_runner_ok_path_runs_commands_in_order(monkeypatch, tmp_path):
+    """前置齐全时按 materialize→replay→verify→report→advise 顺序跑，判定只认 verify。"""
+    from pinpilot import runner
+    seen = []
+
+    def fake_step(py, args, root, timeout):
+        seen.append(args[0])
+        text = ""
+        if args[0] == "reproduce" and "--check" in args:
+            text = json.dumps({"verdict": "STATIC_ONLY_MATCH"})
+        return {"cmd": " ".join(args), "exit": 0, "stdout": text,
+                "stdout_tail": [text] if text else [], "stderr_tail": []}
+
+    out_dir = tmp_path / "b"
+    out_dir.mkdir()
+    for name in ("case.json", "netlist.json", "code.ino"):
+        (out_dir / name).write_text("{}", encoding="utf-8")
+    orig_exists = runner.os.path.exists
+    monkeypatch.setattr(runner.os.path, "exists",
+                        lambda p: True if "actual.json" in str(p) else orig_exists(p))
+    monkeypatch.setattr(runner, "_step", fake_step)
+    b = casepack.build_bundle("case3_hil_esp01_zhipu", root=REPO)
+    env = {"python": sys.executable, "arduino_cli": "x", "missing": [],
+           "cores": ["esp8266:esp8266"], "hint": [], "arduino_cli_version": "0.36.0"}
+    res = runner.run_bundle(b, str(out_dir), root=REPO, env=env)
+    assert res["status"] == runner.STATUS_OK
+    assert res["verdict"] == "STATIC_ONLY_MATCH"
+    assert seen == ["reproduce", "reproduce", "reproduce", "report", "advise"]
+    assert runner.status_exit(res) == 0

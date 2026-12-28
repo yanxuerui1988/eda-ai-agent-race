@@ -261,6 +261,9 @@ python -m pinpilot.cli reproduce --manifest
 python -m pinpilot.cli reproduce --manifest --write
 python -m pinpilot.cli reproduce --case case2_hil_esp12f_siliconflow --check ./actual.json
 
+# 一键跑（评委视角）：先查 python/arduino-cli/板包，缺即 SKIPPED_ENV_MISSING（exit 3），不伪造结论
+python -m pinpilot.cli reproduce --case case3_hil_esp01_zhipu --run --out ./run_out
+
 # 规则包版本化：hash/快照同步、变更影响 diff、存档绑定
 python -m pinpilot.cli rulepack --version --json
 python -m pinpilot.cli rulepack diff --from <旧hash或快照.json> --to current --json
