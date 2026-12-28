@@ -277,19 +277,19 @@ def test_verify_replay_rule_set_equality():
     assert any("多出" in d for d in res["diffs"])
 
 def test_replay_static_only_pass(tmp_path):
-    """执行器真跑规则库：静态失败样本应复现，且只能给 PASS_STATIC_ONLY。"""
+    """执行器真跑规则库：静态失败样本应复现，且只能给 STATIC_ONLY_MATCH。"""
     from pinpilot import replay as replay_mod
     b = casepack.build_bundle("case3_hil_esp01_zhipu", root=REPO)
     a = replay_mod.run_replay(b, root=REPO)
     assert a["stages"] and a["stages"][0]["stage"] == "static"
     assert all(a.get(k) for k in ("rulepack_hash", "code_sha256", "netlist_sha256"))
     res = casepack.verify_replay(b, a)
-    assert res["verdict"] == "PASS_STATIC_ONLY"
+    assert res["verdict"] == "STATIC_ONLY_MATCH"
     f = tmp_path / "actual.json"
     f.write_text(json.dumps(a, ensure_ascii=False), encoding="utf-8")
     p = _cli(["reproduce", "--case", "case3_hil_esp01_zhipu", "--replay",
               "--check", str(f)], cwd=REPO)
-    assert p.returncode == 0 and "PASS_STATIC_ONLY" in p.stdout
+    assert p.returncode == 0 and "STATIC_ONLY_MATCH" in p.stdout
 
 
 def test_replay_refuses_board_sample():
@@ -317,3 +317,36 @@ def test_replay_commands_use_canonical_id():
     assert any('reproduce --case "case2_hil_esp12f_siliconflow"' in c for c in cmds)
     assert any("<out_dir>/netlist.json" in c for c in cmds)
     assert not any('"case2_siliconflow"' in c for c in cmds)
+
+def test_replay_verdict_name_has_no_pass():
+    """判定名不得含 PASS：静态一致不等于样本通过（DeepSeek 第十八轮意见）。"""
+    from pinpilot import replay as replay_mod
+    for cid in ("case3_hil_esp01_zhipu", "case2_hil_esp12f_moonshot"):
+        b = casepack.build_bundle(cid, root=REPO)
+        a = replay_mod.run_replay(b, root=REPO)
+        res = casepack.verify_replay(b, a)
+        assert res["verdict"] == "STATIC_ONLY_MATCH"
+        assert "PASS" not in res["verdict"]
+        assert "未重放" in res["note"]
+
+
+def test_replay_note_distinguishes_static_pass_and_static_fail():
+    """静态阶段过 / 静态阶段复现失败，note 要能区分，不能都写成“一致”。"""
+    from pinpilot import replay as replay_mod
+    b_fail = casepack.build_bundle("case3_hil_esp01_zhipu", root=REPO)
+    r_fail = casepack.verify_replay(b_fail, replay_mod.run_replay(b_fail, root=REPO))
+    b_ok = casepack.build_bundle("case2_hil_esp12f_moonshot", root=REPO)
+    r_ok = casepack.verify_replay(b_ok, replay_mod.run_replay(b_ok, root=REPO))
+    assert "复现了预期失败" in r_fail["note"]
+    assert "静态阶段一致" in r_ok["note"]
+
+
+def test_replay_commands_point_into_out_dir_only():
+    """commands 只引用 <out_dir>，不把仓库绝对路径写进可交付命令（WorkBuddy 第十八轮观察）。"""
+    b = casepack.build_bundle("case2_hil_esp12f_siliconflow", root=REPO)
+    cmds = b["replay"]["commands"]
+    assert cmds[0].startswith("python -m pinpilot.cli reproduce --case")
+    assert "<out_dir>" in cmds[0]
+    assert any("<out_dir>/code.ino" in c for c in cmds)
+    assert any("--netlist \"<out_dir>/netlist.json\"" in c and "--code" in c for c in cmds)
+    assert not any(REPO in c for c in cmds)

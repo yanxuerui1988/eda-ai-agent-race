@@ -439,12 +439,15 @@ def build_bundle(case_id: str, root: Optional[str] = None,
     code_abs = code.get("absolute_path") or code.get("path") or ""
     net_abs = netlist_path or ""
     commands = []
-    if code.get("available"):
-        commands.append(
-            'python -m pinpilot.cli report --code "{}" --out "{}/report.html"'.format(
-                code_abs, "<out_dir>"))
+    # 先落盘复现包，后续命令只引用 <out_dir> 里的文件，不指仓库内绝对路径（换机器/换 clone 也能跑）
     commands.append(
-        'python -m pinpilot.cli reproduce --case "{}" --json'.format(canonical_id))
+        'python -m pinpilot.cli reproduce --case "{}" --out "{}"'.format(
+            canonical_id, "<out_dir>"))
+    if code.get("available"):
+        # report 必须有网表来源：指落盘包里的最小网表；不带 --port 即只跑到静态+编译
+        commands.append(
+            'python -m pinpilot.cli report --netlist "{}/netlist.json" --chip {} --code "{}/code.ino" --out "{}/report.html"'.format(
+                "<out_dir>", chip or "<chip>", "<out_dir>", "<out_dir>"))
     if netlist.get("available") and code.get("available"):
         # 指落盘包里的最小网表（--out 目录），而不是全量示例网表，口径与 fidelity_scope 一致
         commands.append(
@@ -517,7 +520,7 @@ def _bindings(code: Dict[str, Any], netlist_path: Optional[str],
         "verification_scope": ("static+compile（离线）" if needs_hw
                                else "static+compile+upload/serial（板端可重放）"),
         "criteria": ("代码/网表 sha256 不符 → mismatch；rulepack hash 不同 → rulepack_mismatch（不可比）；"
-                     "缺任一绑定 → unverified；阶段 status/ok/skip + 诊断码 + 规则编号集合全匹配；纯静态重放单列 PASS_STATIC_ONLY，不当作全链 PASS"
+                     "缺任一绑定 → unverified；阶段 status/ok/skip + 诊断码 + 规则编号集合全匹配；纯静态重放单列 STATIC_ONLY_MATCH（不当作全链 PASS）"
                      "且 scope 一致才 PASS"),
     }
 
@@ -844,8 +847,13 @@ def verify_replay(bundle: Dict[str, Any], actual: Dict[str, Any]) -> Dict[str, A
     if diffs:
         return {"verdict": "mismatch", "diffs": diffs, "note": "阶段/规则/诊断与预期不一致"}
     if static_scope:
-        return {"verdict": "PASS_STATIC_ONLY", "diffs": [],
-                "note": "静态范围一致（compile/board 未重放，不作为全链 PASS）"}
+        # 名字里不出现 PASS：静态一致 ≠ 全链通过，避免被读成"样本已通过"
+        static_stage = got_stages.get("static") or {}
+        if bool(static_stage.get("ok")):
+            note = "静态阶段一致（compile/板端未重放，不作为全链 PASS）"
+        else:
+            note = "静态阶段复现了预期失败（compile/板端未重放，不作为全链失败结论）"
+        return {"verdict": "STATIC_ONLY_MATCH", "diffs": [], "note": note}
     return {"verdict": "PASS", "diffs": [],
             "note": "阶段 ok/skip 与规则编号集合全部匹配（scope: {}）".format(
                 bind.get("verification_scope") or "-")}

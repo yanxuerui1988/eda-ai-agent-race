@@ -556,7 +556,7 @@ def cmd_reproduce(args) -> int:
                 print(f"[PinPilot] 重放对比：{res['verdict']}（{res['note']}）")
                 for d in res.get("diffs") or []:
                     print("  - " + d)
-            return 0 if res["verdict"] in ("PASS", "PASS_STATIC_ONLY") else 1
+            return 0 if res["verdict"] in ("PASS", "STATIC_ONLY_MATCH") else 1
         return 0
 
     summary = reproduce.build_summary(root=getattr(args, "root", "") or None)
