@@ -118,7 +118,7 @@ def test_write_bundle_files(tmp_path):
     md = (out / "REPLAY.md").read_text(encoding="utf-8")
     assert "复现命令" in md and "串口" in md and b["code"]["sha256"][:16] in md
     case = json.loads((out / "case.json").read_text(encoding="utf-8"))
-    assert case["schema_version"] == "1" and case["case_id"] == "case2_siliconflow"
+    assert case["schema_version"] == "1" and case["case_id"] == "case2_hil_esp12f_siliconflow"
     net = json.loads((out / "netlist.json").read_text(encoding="utf-8"))
     assert set(["meta", "components", "nets"]).issubset(net.keys())
     assert net["meta"]["note"].startswith("只保留主控元件")
@@ -308,3 +308,12 @@ def test_replay_without_code_is_empty():
     if not b["code"]["available"]:
         a = replay_mod.run_replay(b, root=REPO)
         assert a["stages"] == [] and "没有代码" in a["note"]
+
+def test_replay_commands_use_canonical_id():
+    """命令文本必须写规范 id，且 advise 指向落盘包里的最小网表。"""
+    b = casepack.build_bundle("case2_siliconflow", root=REPO)  # 关键词输入
+    assert b["case_id"] == "case2_hil_esp12f_siliconflow"
+    cmds = b["replay"]["commands"]
+    assert any('reproduce --case "case2_hil_esp12f_siliconflow"' in c for c in cmds)
+    assert any("<out_dir>/netlist.json" in c for c in cmds)
+    assert not any('"case2_siliconflow"' in c for c in cmds)

@@ -429,6 +429,12 @@ def build_bundle(case_id: str, root: Optional[str] = None,
     static_view = [{"stage": st["stage"], "ok": st["ok"], "skipped": st["skipped"]}
                    for st in stages if st["stage"] in ("static", "compile")]
 
+    # 命令里一律用规范 id（manifest id / 报告文件名派生），不把用户传入的关键词写进命令
+    canonical_id = str(case_id)
+    note = str(resolved.get("note") or "")
+    if "manifest" not in note and kind == "hil_report":
+        base = os.path.splitext(os.path.basename(path))[0]
+        canonical_id = base.replace("report_", "", 1) if base.startswith("report_") else base
     net_rel = _rel(netlist_path, root) if netlist_path else ""
     code_abs = code.get("absolute_path") or code.get("path") or ""
     net_abs = netlist_path or ""
@@ -438,11 +444,12 @@ def build_bundle(case_id: str, root: Optional[str] = None,
             'python -m pinpilot.cli report --code "{}" --out "{}/report.html"'.format(
                 code_abs, "<out_dir>"))
     commands.append(
-        'python -m pinpilot.cli reproduce --case "{}" --json'.format(case_id))
+        'python -m pinpilot.cli reproduce --case "{}" --json'.format(canonical_id))
     if netlist.get("available") and code.get("available"):
+        # 指落盘包里的最小网表（--out 目录），而不是全量示例网表，口径与 fidelity_scope 一致
         commands.append(
-            'python -m pinpilot.cli advise --netlist "{}" --chip {} --verify'.format(
-                net_abs or "<netlist.json>", chip or "<chip>"))
+            'python -m pinpilot.cli advise --netlist "{}/netlist.json" --chip {} --verify'.format(
+                "<out_dir>", chip or "<chip>"))
 
     needs_hw = failing in ("upload", "serial")
     bindings = _bindings(code, netlist_path, needs_hw)
@@ -460,7 +467,7 @@ def build_bundle(case_id: str, root: Optional[str] = None,
     bundle: Dict[str, Any] = {
         "schema_version": SCHEMA_VERSION,
         "status": "ok",
-        "case_id": str(case_id),
+        "case_id": canonical_id,
         "kind": kind,
         "source": {"path": source_label, "sha256": _sha256(path),
                    "case_date": str(data.get("created_at") or "")},
