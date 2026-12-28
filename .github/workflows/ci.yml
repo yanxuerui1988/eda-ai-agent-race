@@ -31,7 +31,25 @@ jobs:
       - name: Offline regression (PINPILOT_MOCK=1)
         env:
           PINPILOT_MOCK: "1"
-        run: python -m pytest tests -q
+        shell: pwsh
+        run: |
+          $log = Join-Path $env:RUNNER_TEMP "pytest.log"
+          python -m pytest tests -q 2>&1 | Tee-Object -FilePath $log
+          $code = $LASTEXITCODE
+          if ($code -ne 0) {
+            # 失败时把失败用例/摘要写进 GitHub Actions 注解，便于匿名 API 读取（日志本体需登录）
+            $failed = Select-String -Path $log -Pattern '^FAILED ' | ForEach-Object { $_.Line }
+            if (-not $failed) { $failed = Get-Content $log -Encoding utf8 | Select-Object -Last 12 }
+            $i = 0
+            foreach ($line in $failed) {
+              $i++
+              if ($i -gt 10) { break }
+              $msg = ($line -replace '[\r\n]+', ' ').Trim()
+              if ($msg.Length -gt 900) { $msg = $msg.Substring(0, 900) }
+              Write-Host "::error::$msg"
+            }
+          }
+          exit $code
       - name: Rules doc in sync
         run: python tools/make_rules_doc.py --check
       - name: Materials consistency
