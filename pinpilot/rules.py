@@ -640,5 +640,11 @@ def evaluate(code: str, parsed: Dict[str, Any]) -> Dict[str, Any]:
                 warnings.append(f"[{rule.id}] {msg}")
     # 只附加 suggestion 字段，不改规则条数、级别与判定口径
     final_hits = advisor.attach_suggestions(hits, parsed or {})
+    try:  # 评估结果绑定规则包 hash（只读派生，不改变判定）
+        from . import rulepack
+        rp_hash = rulepack.canonical_hash(catalog())
+    except Exception:  # noqa: BLE001
+        rp_hash = ""
     return {"errors": errors, "warnings": warnings, "hits": final_hits,
-            "root_causes": rootcause.group_root_causes(final_hits)}
+            "root_causes": rootcause.group_root_causes(final_hits),
+            "rulepack_hash": rp_hash}

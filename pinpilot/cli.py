@@ -234,7 +234,7 @@ def cmd_fix(args) -> int:
 
     expect = args.tag or CodeGenerator._OK_TAG.get(parsed["chip"], "GPIO")
     generator = CodeGenerator(args.model)
-    verifier = Verifier(port=args.port, expect_tag=expect)
+    verifier = Verifier(port=args.port, expect_tag=expect, timeout=getattr(args, "timeout", None))
 
     print(f"[PinPilot] 起始固件 {args.code}，期望标记 PINPilot_OK:{expect}，最多修复 {args.rounds} 轮")
     result = run_with_repair(generator, verifier, code, parsed, args.code, max_rounds=args.rounds)
@@ -262,7 +262,7 @@ def cmd_report(args) -> int:
     parsed = NetlistParser().parse(nl, args.chip)
     with open(args.code, "r", encoding="utf-8") as fh:
         code = fh.read()
-    verifier = Verifier(port=args.port, expect_tag=args.tag)
+    verifier = Verifier(port=args.port, expect_tag=args.tag, timeout=getattr(args, "timeout", None))
     result = verifier.verify(code, parsed, args.code)
     out = args.out or "report.html"
     from . import envfp
@@ -273,6 +273,11 @@ def cmd_report(args) -> int:
         "arduino_cli": os.getenv("ARDUINO_CLI", "arduino-cli（从 PATH 查找）"),
         "env_fingerprint": envfp.summary_line(),
     }
+    try:
+        from . import rulepack
+        meta["rulepack_hash"] = rulepack.current_hash()
+    except Exception:  # noqa: BLE001
+        pass
     stats = render_report(result, parsed, out, meta)
     print(f"[PinPilot] 体检报告已生成: {stats['out']}")
     print(f"[PinPilot] 结论={'通过' if stats['ok'] else '未通过'} "
@@ -318,7 +323,7 @@ def cmd_run(args) -> int:
     _tag_match = re.search(r"PINPilot_OK[:\s]+([A-Za-z0-9_]+)", goal)
     expect_tag = (_tag_match.group(1) if _tag_match
                   else CodeGenerator._OK_TAG.get(parsed["chip"], "GPIO"))
-    verifier = Verifier(port=args.port, expect_tag=expect_tag)
+    verifier = Verifier(port=args.port, expect_tag=expect_tag, timeout=getattr(args, "timeout", None))
     print(f"[PinPilot] 期望串口标记：PINPilot_OK:{expect_tag}")
 
     # 生成 → 验证 →（失败）错误回灌改版，最多 args.retries 次
@@ -342,6 +347,16 @@ def cmd_run(args) -> int:
         t_ver = time.time()
         result = verifier.verify(code, parsed, code_path)
         print(f"[PinPilot] 验证结果: ok={result['ok']}")
+        if result.get("aborted"):
+            status = result["aborted"]
+            code_diag = result.get("error_code", "")
+            run.meta["status"] = status
+            run.meta["error_code"] = code_diag
+            run.save()
+            run.stage("run", status, f"长任务{('超时' if status == 'timeout' else '被取消')}：{code_diag}", time.time() - t_ver)
+            run.finish(False)
+            print(f"[PinPilot] 任务{status}（{code_diag}），存档 runs/{run.id} 已标注；全局锁已释放", file=sys.stderr)
+            return 1
         for s in result["stages"]:
             print(f"  - {s['stage']}: {'PASS' if s['ok'] else 'FAIL'} {s['errors']}")
             run.stage(
@@ -443,6 +458,66 @@ def cmd_diagnostics(args) -> int:
     for item in cat["codes"]:
         print(f"  {item['code']:<20} {item['category']:<10}{item['severity']:<6}{item['hint']}")
     return 0
+
+
+def cmd_reproduce(args) -> int:
+    """主口径一键复现：只读派生全部冻结口径并逐项 PASS/FAIL（缺证据即 FAIL）。"""
+    from . import reproduce
+
+    summary = reproduce.build_summary()
+    if getattr(args, "json", False):
+        print(json.dumps(summary, ensure_ascii=False, indent=2))
+    else:
+        print(f"[PinPilot] 主口径复现索引（{summary['pass_count']}/{summary['total']} PASS，只读派生）")
+        for line in reproduce.summary_lines(summary):
+            print("  " + line)
+        if summary.get("missing"):
+            print("  缺证据：" + ", ".join(summary["missing"]))
+        print(f"  （{summary['note']}）")
+    return 0 if summary["passed"] else 1
+
+
+def cmd_rulepack(args) -> int:
+    """规则包版本化：--version 当前 hash / --archive 存档绑定 / diff 变更影响。"""
+    from . import rulepack
+
+    as_json = bool(getattr(args, "json", False))
+    if getattr(args, "archive", ""):
+        res = rulepack.check_archive(args.archive)
+        if as_json:
+            print(json.dumps(res, ensure_ascii=False, indent=2))
+        else:
+            print(f"[PinPilot] 存档 {args.archive} 规则包绑定：{res['status']}（{res['note']}）")
+        return 2 if res["status"] == "not_found" else 0
+    if (getattr(args, "action", "") == "diff" or getattr(args, "diff_from", "")
+            or getattr(args, "diff_to", "")):
+        a = rulepack.resolve(getattr(args, "diff_from", "") or "current")
+        b = rulepack.resolve(getattr(args, "diff_to", "") or "current")
+        if a is None or b is None:
+            print("[PinPilot] 无法解析规则包版本（需为 current / 已记录 hash / 快照 JSON 路径）", file=sys.stderr)
+            return 2
+        res = rulepack.diff(a, b)
+        if as_json:
+            print(json.dumps(res, ensure_ascii=False, indent=2))
+        else:
+            print(f"[PinPilot] 规则包 diff {res['from_hash'][:12]} → {res['to_hash'][:12]}："
+                  f"{'有变化' if res['changed'] else '无变化'}")
+            print(f"  新增 {res['added']}；删除 {res['removed']}；修改 {[c['id'] for c in res['changed_rules']]}")
+            print(f"  （{res['note']}）")
+        return 0
+    cur = rulepack.snapshot()
+    snap = rulepack.load_file(rulepack.snapshot_path())
+    in_sync = bool(snap) and snap.get("hash") == cur["hash"]
+    res = {"schema_version": rulepack.SCHEMA_VERSION, "hash": cur["hash"],
+           "count": cur["count"], "error": cur["error"], "warn": cur["warn"],
+           "snapshot_in_sync": in_sync,
+           "note": "快照与当前规则库一致" if in_sync else "快照缺失或与当前规则库不一致，请重新生成 pinpilot/rulepack.json"}
+    if as_json:
+        print(json.dumps(res, ensure_ascii=False, indent=2))
+    else:
+        print(f"[PinPilot] 规则包 {cur['hash']}：{cur['count']} 条（error {cur['error']} / warn {cur['warn']}）")
+        print(f"  快照同步：{'是' if in_sync else '否'}")
+    return 0 if in_sync else 1
 
 
 def cmd_runs(args) -> int:
@@ -560,6 +635,7 @@ def build_parser() -> argparse.ArgumentParser:
     sp_rep.add_argument("--port", help="串口，如 COM5；不填则跳过烧录与串口环节")
     sp_rep.add_argument("--tag", default="GPIO", help="期望的串口验证标记关键字")
     sp_rep.add_argument("--out", default="report.html")
+    sp_rep.add_argument("--timeout", type=float, default=None, help="长任务总超时秒数（超时记 E_JOB_TIMEOUT 并释放锁）")
     sp_rep.set_defaults(func=cmd_report)
 
     sp_srv = sub.add_parser("serve", help="启动本地 Web 控制台（浏览器操作全流程）")
@@ -622,6 +698,7 @@ def build_parser() -> argparse.ArgumentParser:
     sp_fix.add_argument("--port", default=None, help="串口，如 COM5；不传则只验到编译")
     sp_fix.add_argument("--tag", default=None, help="期望的 PINPilot_OK 后缀，缺省按芯片")
     sp_fix.add_argument("--rounds", type=int, default=2, help="最多修复轮数，默认 2")
+    sp_fix.add_argument("--timeout", type=float, default=None, help="长任务总超时秒数（超时记 E_JOB_TIMEOUT）")
     sp_fix.set_defaults(func=cmd_fix)
 
     sp_run = sub.add_parser("run", help="端到端闭环")
@@ -630,6 +707,7 @@ def build_parser() -> argparse.ArgumentParser:
     sp_run.add_argument("--goal", default="根据引脚复用表生成外设驱动，并打印 PINPilot_OK 验证标记")
     sp_run.add_argument("--port", help="串口，如 COM3 / /dev/ttyUSB0")
     sp_run.add_argument("--retries", type=int, default=2)
+    sp_run.add_argument("--timeout", type=float, default=None, help="长任务总超时秒数（超时/取消写入存档并释放锁）")
     sp_run.set_defaults(func=cmd_run)
 
     sp_runs = sub.add_parser("runs", help="列出运行存档（回溯每次生成/验证的输入、产物与结论）")
@@ -641,6 +719,21 @@ def build_parser() -> argparse.ArgumentParser:
                          help="打印某次存档的环境指纹与可复现命令（旧存档标 unverified）")
     sp_runs.add_argument("--json", action="store_true", help="配合 --verify / --repro 输出 JSON")
     sp_runs.set_defaults(func=cmd_runs)
+
+    sp_rep2 = sub.add_parser("reproduce", help="主口径一键复现索引（只读派生 13 项，缺证据即 FAIL）")
+    sp_rep2.add_argument("--summary", action="store_true", help="打印 13 项主口径汇总（默认行为）")
+    sp_rep2.add_argument("--json", action="store_true", help="输出完整 JSON（schema_version=1）")
+    sp_rep2.set_defaults(func=cmd_reproduce)
+
+    sp_rp = sub.add_parser("rulepack", help="规则包版本化：version / diff / --archive 存档绑定")
+    sp_rp.add_argument("action", nargs="?", default="version", choices=["version", "diff"],
+                       help="version（默认）或 diff --from A --to B")
+    sp_rp.add_argument("--version", action="store_true", help="打印当前规则包 hash 与快照同步状态（默认行为）")
+    sp_rp.add_argument("--archive", default="", help="检查某次存档绑定的 rulepack_hash：ok/drift/unverified")
+    sp_rp.add_argument("--from", dest="diff_from", default="", help="diff 旧版本：current / hash / 快照 JSON 路径")
+    sp_rp.add_argument("--to", dest="diff_to", default="", help="diff 新版本：current / hash / 快照 JSON 路径")
+    sp_rp.add_argument("--json", action="store_true", help="输出完整 JSON（schema_version=1）")
+    sp_rp.set_defaults(func=cmd_rulepack)
 
     return p
 

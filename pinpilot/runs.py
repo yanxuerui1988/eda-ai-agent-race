@@ -106,6 +106,12 @@ class Run:
             "id": run_id, "entry": entry, "chip": chip, "provider": provider,
             "model": model, "goal": goal, "source": source, "commit": _git_commit(),
         })
+        # 规则包版本绑定：旧存档无该字段 → 标 unverified，不误报漂移
+        try:
+            from . import rulepack
+            run.meta["rulepack_hash"] = rulepack.current_hash()
+        except Exception:  # noqa: BLE001
+            pass
         run.save()
         # 环境指纹 + 可复现命令随存档落盘（采集失败不影响主流程）
         try:

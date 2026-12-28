@@ -39,16 +39,28 @@ class VerifyResult:
     violations: List[Dict[str, Any]] = field(default_factory=list)
     # 根因归并（仅展示层，逐条明细与判定口径不变）
     root_causes: List[Dict[str, Any]] = field(default_factory=list)
+    # 长任务超时/取消时带统一诊断码（E_JOB_TIMEOUT / E_JOB_CANCELLED）
+    error_code: str = ""
 
 
 class Verifier:
     """硬件在环验证器。"""
 
-    def __init__(self, port: Optional[str] = None, expect_tag: str = "GPIO"):
+    def __init__(self, port: Optional[str] = None, expect_tag: str = "GPIO",
+                 timeout: Optional[float] = None, cancel_check=None):
         self.port = port
         self.expect_tag = expect_tag
         baud = int(os.getenv("PINPILOT_BAUD", "115200"))
         self.baud = baud
+        from .jobs import JobControl
+        self.job = JobControl("verify", timeout)
+        self.cancel_check = cancel_check
+
+    def _check_job(self) -> None:
+        """检查任务级超时/外部取消；命中抛 JobTimeout / JobCancelled。"""
+        self.job.check()
+        if callable(self.cancel_check):
+            self.cancel_check()
 
     # ------------------------------------------------------------------ 静态
 
@@ -140,6 +152,7 @@ class Verifier:
                 sketch_dir: Optional[str] = None,
                 build_path: Optional[str] = None) -> VerifyResult:
         """调用 arduino-cli 编译（需安装 Arduino CLI + 对应开发板包）。"""
+        self._check_job()
         fqbn = self._fqbn(chip)
         if not fqbn:
             return VerifyResult(False, "compile", [f"未知芯片编译目标: {chip}"])
@@ -154,7 +167,8 @@ class Verifier:
             cmd.append(sketch_dir)
             try:
                 result = subprocess.run(
-                    cmd, capture_output=True, text=True, timeout=self.compile_timeout,
+                    cmd, capture_output=True, text=True,
+                    timeout=self.job.effective_timeout(self.compile_timeout),
                     env=self._tool_env(),
                 )
             except FileNotFoundError:
@@ -165,6 +179,8 @@ class Verifier:
                     skipped=True,
                 )
             except subprocess.TimeoutExpired:
+                # 任务级超时/取消：优先抛 JobAbort，由 verify() 记 aborted=timeout/cancelled
+                self._check_job()
                 # 真实出现过的异常：冷编译（新 build-path 全量重建）超过时限。
                 # 以前这里直接抛 TimeoutExpired 打断整个 run，现在降级为 FAIL，
                 # 让结构化错误回灌接管，下一轮可继续改版重验。
@@ -189,6 +205,7 @@ class Verifier:
                sketch_dir: Optional[str] = None,
                build_path: Optional[str] = None) -> VerifyResult:
         """调用 arduino-cli 烧录到指定串口；未指定串口则跳过。"""
+        self._check_job()
         if not self.port:
             return VerifyResult(
                 True, "upload", ["未指定 --port，跳过烧录（软件模式正常）"],
@@ -210,7 +227,8 @@ class Verifier:
             cmd.append(sketch_dir)
             try:
                 result = subprocess.run(
-                    cmd, capture_output=True, text=True, timeout=180,
+                    cmd, capture_output=True, text=True,
+                    timeout=self.job.effective_timeout(180),
                     env=self._tool_env(),
                 )
             except FileNotFoundError:
@@ -230,6 +248,7 @@ class Verifier:
 
     def serial_verify(self, timeout: float = 15.0) -> VerifyResult:
         """打开串口回读 PINPilot_OK 标记；未指定串口则跳过。"""
+        self._check_job()
         if not self.port:
             return VerifyResult(
                 True, "serial", ["未指定 --port，跳过串口验证（软件模式正常）"],
@@ -255,6 +274,7 @@ class Verifier:
                 deadline = time.time() + timeout
                 buf = ""
                 while time.time() < deadline:
+                    self._check_job()
                     line = ser.readline().decode("utf-8", errors="ignore")
                     if line:
                         buf += line
@@ -276,48 +296,76 @@ class Verifier:
     # ------------------------------------------------------------------ 汇总
 
     def verify(self, code: str, parsed: Dict[str, Any], code_path: str) -> Dict[str, Any]:
-        """完整验证链：静态 → 编译 → 烧录（可选）→ 串口回读（可选）。"""
-        timings: Dict[str, float] = {}
+        """完整验证链：静态 → 编译 → 烧录（可选）→ 串口回读（可选）。
 
-        started = time.time()
-        stages = [self.static_check(code, parsed)]
-        timings["static"] = round(time.time() - started, 3)
+        支持任务级超时/取消：命中时追加 timeout/cancelled 阶段并带统一诊断码，
+        aborted 字段记 timeout/cancelled（存档据此标注），不伪装成普通编译失败。
+        """
+        from .jobs import JobAbort
+
+        timings: Dict[str, float] = {}
+        aborted = ""
+        abort_code = ""
+        stages: list = []
+
+        def _abort_stage(exc: "JobAbort") -> None:
+            nonlocal aborted, abort_code
+            aborted = "cancelled" if exc.code == "E_JOB_CANCELLED" else "timeout"
+            abort_code = exc.code
+            stages.append(VerifyResult(False, aborted, [str(exc)],
+                                       error_code=exc.code))
 
         # 编译→烧录共用同一临时 sketch 目录与固定 build-path，保证 upload 能
         # 找到 compile 产出的固件；环节全部结束后统一清理。
         sketch_dir = self._stage_sketch(code_path)
         build_path = tempfile.mkdtemp(prefix="pinpilot_build_")
         try:
-            started = time.time()
-            compile_result = self.compile(
-                code_path, parsed["chip"], sketch_dir, build_path)
-            timings["compile"] = round(time.time() - started, 3)
-            stages.append(compile_result)
-            # 编译真实失败时不再继续烧录/串口；跳过或通过才进入下一环节。
-            if compile_result.ok or compile_result.skipped:
+            try:
                 started = time.time()
-                upload_result = self.upload(
+                self._check_job()
+                stages.append(self.static_check(code, parsed))
+                timings["static"] = round(time.time() - started, 3)
+                started = time.time()
+                compile_result = self.compile(
                     code_path, parsed["chip"], sketch_dir, build_path)
-                timings["upload"] = round(time.time() - started, 3)
-                stages.append(upload_result)
-                if upload_result.ok or upload_result.skipped:
+                timings["compile"] = round(time.time() - started, 3)
+                stages.append(compile_result)
+                # 编译真实失败时不再继续烧录/串口；跳过或通过才进入下一环节。
+                if compile_result.ok or compile_result.skipped:
                     started = time.time()
-                    stages.append(self.serial_verify())
-                    timings["serial"] = round(time.time() - started, 3)
+                    upload_result = self.upload(
+                        code_path, parsed["chip"], sketch_dir, build_path)
+                    timings["upload"] = round(time.time() - started, 3)
+                    stages.append(upload_result)
+                    if upload_result.ok or upload_result.skipped:
+                        started = time.time()
+                        stages.append(self.serial_verify())
+                        timings["serial"] = round(time.time() - started, 3)
+            except JobAbort as exc:
+                _abort_stage(exc)
         finally:
             shutil.rmtree(sketch_dir, ignore_errors=True)
             shutil.rmtree(build_path, ignore_errors=True)
         # 仅收集非跳过环节的错误；跳过环节视为通过。
         active_errors = [e for s in stages for e in s.errors if not s.skipped]
-        ok = all(s.ok or s.skipped for s in stages) and stages[0].ok
+        ok = (not aborted) and all(s.ok or s.skipped for s in stages) and bool(stages) and stages[0].ok
         for s in stages:
             s.duration = timings.get(s.stage, 0.0)
+        try:
+            from . import rulepack
+            rp_hash = rulepack.current_hash()
+        except Exception:  # noqa: BLE001
+            rp_hash = ""
         return {
             "ok": ok,
             "chip": parsed.get("chip"),
+            "aborted": aborted,
+            "error_code": abort_code,
+            "rulepack_hash": rp_hash,
             "stages": [
                 {"stage": s.stage, "ok": s.ok, "skipped": s.skipped,
                  "errors": s.errors, "log": s.log, "duration": s.duration,
+                 "error_code": s.error_code,
                  "warnings": list(s.warnings),
                  "violations": [dict(v) for v in s.violations],
                  "root_causes": [dict(g) for g in s.root_causes]}

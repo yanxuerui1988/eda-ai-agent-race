@@ -244,6 +244,7 @@ def build_html(result: Dict[str, Any], parsed: Dict[str, Any],
         ("arduino-cli", meta.get("arduino_cli", "未检测")),
         ("串口", meta.get("port", "未指定（烧录/串口环节跳过）")),
         ("环境指纹", meta.get("env_fingerprint") or "未记录"),
+        ("规则包", (meta.get("rulepack_hash") or "未记录")[:12] or "未记录"),
         ("生成时间", stamp),
     ]
     info_html = "".join(

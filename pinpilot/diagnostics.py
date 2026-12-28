@@ -42,6 +42,10 @@ CATALOG: List[Dict[str, str]] = [
      "hint": "安装 arduino-cli 并配置 esp32/esp8266 板包，或设置 ARDUINO_CLI 环境变量"},
     {"code": "E_COMPILE_FAILED", "category": "toolchain", "severity": "error",
      "hint": "查看编译错误首条并修正代码/板包版本；可运行 fix 走结构化错误回灌"},
+    {"code": "E_JOB_CANCELLED", "category": "runtime", "severity": "error",
+     "hint": "长任务收到取消请求（POST /api/cancel 或中断），全局锁已释放，可重新发起任务"},
+    {"code": "E_JOB_TIMEOUT", "category": "runtime", "severity": "error",
+     "hint": "长任务超过 --timeout / timeout 参数时限被终止，全局锁已释放；可放宽超时后重试"},
     {"code": "E_INTERNAL", "category": "runtime", "severity": "error",
      "hint": "工具内部异常（已兜底不崩服务），请保留错误原文与 run id 以便排查"},
     {"code": "W_RUN_UNVERIFIED", "category": "security", "severity": "warn",
@@ -62,6 +66,8 @@ LEGACY_MAP: Dict[str, str] = {
     "TOOL_ERROR": "E_INTERNAL",
     "INTERNAL_ERROR": "E_INTERNAL",
     "EDABridgeError": "E_NETLIST_READ",
+    "CANCELLED": "E_JOB_CANCELLED",
+    "TIMEOUT": "E_JOB_TIMEOUT",
 }
 
 

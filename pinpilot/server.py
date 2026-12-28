@@ -45,11 +45,13 @@ from .report import render_report
 from .repair import build_repair_prompt, guard_repair, guard_retry_block, parse_stage_logs
 from .runs import Run, list_runs, read_env, runs_root, summarize, verify_run
 from .safety import is_safe_artifact_name
+from .jobs import JobAbort, JobCancelled, JobTimeout, JobControl
 from .verifier import Verifier
 from .viz import render_pinmap
 
 STATE: Dict[str, Any] = {}
 _STATE_LOCK = threading.RLock()
+_JOB: Optional[JobControl] = None
 DEFAULT_GOAL = "根据引脚复用表生成外设驱动，并打印 PINPilot_OK 验证标记"
 ALLOWED_EXTS = (".json", ".eprj", ".eprj2", ".eprj3", ".elib", ".net")
 
@@ -83,18 +85,45 @@ def _tmpdir() -> str:
         return STATE["tmpdir"]
 
 
-def _begin_job(name: str) -> bool:
-    """同一时刻只允许一个长任务占用全局 STATE（生成/验证/修复/串口）。"""
+def _job_timeout(qs: Optional[Dict[str, list]] = None) -> Optional[float]:
+    """从 query 的 timeout 参数解析长任务总超时（秒）；缺省/非法/非正数返回 None。"""
+    try:
+        raw = ((qs or {}).get("timeout") or [""])[0]
+        val = float(raw) if raw not in ("", None) else None
+        return val if (val is not None and val > 0) else None
+    except (TypeError, ValueError):
+        return None
+
+
+def _begin_job(name: str, timeout: Optional[float] = None) -> bool:
+    """同一时刻只允许一个长任务占用全局 STATE（生成/验证/修复/串口）；可带超时。"""
+    global _JOB
     with _STATE_LOCK:
         if STATE.get("busy"):
             return False
         STATE["busy"] = name
+        _JOB = JobControl(name, timeout)
         return True
 
 
-def _end_job() -> None:
+def _check_job() -> None:
+    """任务边界/循环内调用：已取消或超时抛 JobAbort（由上层 finally 释放锁）。"""
+    if _JOB is not None:
+        _JOB.check()
+
+
+def _end_job(status: Optional[str] = None) -> None:
+    """释放全局锁并记录最近一次任务状态（done/cancelled/timeout/error + 诊断码）。"""
+    global _JOB
     with _STATE_LOCK:
+        job = _JOB
+        if job is not None:
+            if status:
+                job.status = status
+            summary = job.finish()
+            STATE["last_job"] = summary
         STATE["busy"] = None
+        _JOB = None
 
 
 def _commit_parsed(parsed: Dict[str, Any], netlist_data: Dict[str, Any],
@@ -250,6 +279,22 @@ class Handler(BaseHTTPRequestHandler):
             except Exception:  # 连接已断，忽略
                 pass
 
+    def do_POST(self) -> None:  # noqa: N802
+        """仅支持 POST /api/cancel（请求取消当前长任务）；其余 POST 404。"""
+        parsed_url = urlparse(self.path)
+        path = parsed_url.path
+        qs = parse_qs(parsed_url.query)
+        try:
+            if path == "/api/cancel":
+                self._api_cancel(qs)
+            else:
+                self._json({"error": "not found"}, 404)
+        except Exception as exc:  # noqa: BLE001
+            try:
+                self._json({"error": f"{type(exc).__name__}: {exc}"}, 500)
+            except Exception:  # 连接已断，忽略
+                pass
+
     # -- 各接口 -----------------------------------------------------------
     def _api_ports(self) -> None:
         ports = []
@@ -269,9 +314,28 @@ class Handler(BaseHTTPRequestHandler):
             "has_code": bool(STATE.get("code")),
             "verify": STATE.get("verify"),
             "busy": STATE.get("busy"),
+            "cancel_requested": bool(_JOB is not None and _JOB.cancel_event.is_set()),
+            "last_job": STATE.get("last_job"),
             "run": run.id if run else None,
             "run_dir": run.dir if run else None,
         })
+
+    def _api_cancel(self, qs: Optional[Dict[str, list]] = None) -> None:
+        """请求取消当前长任务（POST /api/cancel）：置取消事件，任务在下一个检查点中止并释放锁。"""
+        with _STATE_LOCK:
+            job = _JOB
+            if job is None or not STATE.get("busy"):
+                self._json({"ok": True, "cancelled": False, "status": "idle",
+                            "job": None, "error_code": "",
+                            "last_job": STATE.get("last_job")}, 200)
+                return
+            ok = job.cancel()
+            info = {"ok": True, "cancelled": ok,
+                    "status": "cancelling" if ok else "finishing",
+                    "job": job.name,
+                    "error_code": JobCancelled.code if ok else "",
+                    "last_job": STATE.get("last_job")}
+        self._json(info, 200)
 
     def _api_parse(self, qs: Dict[str, list]) -> None:
         project = _one(qs, "project")
@@ -302,7 +366,7 @@ class Handler(BaseHTTPRequestHandler):
         self._json(result)
 
     def _api_generate(self, qs: Dict[str, list]) -> None:
-        if not _begin_job("generate"):
+        if not _begin_job("generate", _job_timeout(qs)):
             self._json({"error": f"已有任务运行中：{STATE.get('busy')}，请稍候"}, 409)
             return
         try:
@@ -375,11 +439,30 @@ class Handler(BaseHTTPRequestHandler):
         self._sse("done", {})
 
     def _api_verify(self, qs: Dict[str, list]) -> None:
-        if not _begin_job("verify"):
+        if not _begin_job("verify", _job_timeout(qs)):
             self._json({"error": f"已有任务运行中：{STATE.get('busy')}，请稍候"}, 409)
             return
         try:
             self._verify_impl(qs)
+        except JobAbort as exc:
+            with _STATE_LOCK:
+                if _JOB is not None and _JOB.status == "running":
+                    _JOB.status = "cancelled" if exc.code == "E_JOB_CANCELLED" else "timeout"
+                    _JOB.error_code = exc.code
+                run = STATE.get("run")
+            if run is not None:
+                try:
+                    run.meta["status"] = "cancelled" if exc.code == "E_JOB_CANCELLED" else "timeout"
+                    run.meta["error_code"] = exc.code
+                    run.save()
+                    run.stage(run.meta["status"], "fail", str(exc))
+                except Exception:  # noqa: BLE001
+                    pass
+            try:
+                self._sse("error", {"msg": str(exc), "error_code": exc.code})
+                self._sse("done", {})
+            except Exception:  # noqa: BLE001
+                pass
         finally:
             _end_job()
 
@@ -391,7 +474,8 @@ class Handler(BaseHTTPRequestHandler):
             return
 
         port = _one(qs, "port") or None
-        verifier = Verifier(port=port)
+        _rem = _JOB.remaining() if _JOB is not None else None
+        verifier = Verifier(port=port, timeout=_rem, cancel_check=_check_job)
         code_path = STATE["code_path"]
 
         self._sse_start()
@@ -525,7 +609,7 @@ class Handler(BaseHTTPRequestHandler):
         self._sse("done", {})
 
     def _api_serial(self, qs: Dict[str, list]) -> None:
-        if not _begin_job("serial"):
+        if not _begin_job("serial", _job_timeout(qs)):
             self._json({"error": f"已有任务运行中：{STATE.get('busy')}，请稍候"}, 409)
             return
         try:
@@ -596,7 +680,7 @@ class Handler(BaseHTTPRequestHandler):
 
     def _api_repair(self, qs: Dict[str, list]) -> None:
         """结构化错误回灌自动改版：每轮把编译/静态错误拆结构化后交回模型重写并重验。"""
-        if not _begin_job("repair"):
+        if not _begin_job("repair", _job_timeout(qs)):
             self._json({"error": f"已有任务运行中：{STATE.get('busy')}，请稍候"}, 409)
             return
         try:
