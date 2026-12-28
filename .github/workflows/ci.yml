@@ -54,3 +54,5 @@ jobs:
         run: python tools/make_rules_doc.py --check
       - name: Materials consistency
         run: python tools/check_materials.py -v
+      - name: Casepack manifest freshness
+        run: python tools/check_casepack_manifest.py

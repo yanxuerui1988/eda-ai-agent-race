@@ -226,3 +226,25 @@ def test_cli_check_exit_codes(tmp_path):
                    encoding="utf-8")
     p2 = _cli(["reproduce", "--case", "case2_siliconflow", "--check", str(bad)])
     assert p2.returncode == 1 and "mismatch" in p2.stdout
+
+def test_manifest_freshness_tool():
+    r = subprocess.run([sys.executable, os.path.join(REPO, "tools", "check_casepack_manifest.py")],
+                       cwd=REPO, capture_output=True, text=True, encoding="utf-8",
+                       errors="replace", timeout=120)
+    assert r.returncode == 0, r.stdout + r.stderr
+    assert "PASS" in r.stdout
+
+
+def test_verify_replay_stricter_fields():
+    b = casepack.build_bundle("case2_siliconflow", root=REPO)
+    # 告警条数漂移 = mismatch
+    fewer = _actual_from(b)
+    fewer["stages"][0]["warnings"] = fewer["stages"][0]["warnings"][:-1]
+    assert casepack.verify_replay(b, fewer)["verdict"] == "mismatch"
+    # 诊断码不同 = mismatch
+    wrong = _actual_from(b)
+    wrong["diagnostics"] = {"stage_hint_code": "E_COMPILE_FAILED"}
+    assert casepack.verify_replay(b, wrong)["verdict"] == "mismatch"
+    # 失败阶段不同 = mismatch
+    st = _actual_from(b, failing_stage="compile")
+    assert casepack.verify_replay(b, st)["verdict"] == "mismatch"

@@ -778,8 +778,29 @@ def verify_replay(bundle: Dict[str, Any], actual: Dict[str, Any]) -> Dict[str, A
     want_rules = set((bundle.get("diagnostics") or {}).get("rule_ids") or [])
     if want_rules and not want_rules.issubset(got_rules):
         diffs.append("规则编号缺失：" + ",".join(sorted(want_rules - got_rules)))
+    # 告警条数也要一致：同一份代码+同一规则包下静态告警应可复现
+    for name, want in want_stages.items():
+        gw, ww = len(got_stages[name]["warnings"]), len(want["warnings"])
+        if gw != ww:
+            diffs.append(f"{name}: warnings {gw} != {ww}")
+    # 失败阶段与硬件依赖属于结论本身，不能只比阶段 ok
+    if actual.get("failing_stage") not in (None, ""):
+        if str(actual["failing_stage"]) != str((bundle.get("expected") or {}).get("failing_stage")):
+            diffs.append("failing_stage {} != {}".format(
+                actual["failing_stage"],
+                (bundle.get("expected") or {}).get("failing_stage")))
+    if "needs_hardware" in actual:
+        if bool(actual["needs_hardware"]) != bool((bundle.get("replay") or {}).get("needs_hardware")):
+            diffs.append("needs_hardware {} != {}".format(
+                actual["needs_hardware"], (bundle.get("replay") or {}).get("needs_hardware")))
+    # 诊断码不同 = 结论性质不同（例如 E_COMPILE_FAILED vs E_TOOLCHAIN_MISSING）
+    diag = actual.get("diagnostics") or {}
+    if isinstance(diag, dict) and diag.get("stage_hint_code"):
+        want_code = (bundle.get("diagnostics") or {}).get("stage_hint_code")
+        if diag["stage_hint_code"] != want_code:
+            diffs.append("diagnostic.code {} != {}".format(diag["stage_hint_code"], want_code))
     if diffs:
-        return {"verdict": "mismatch", "diffs": diffs, "note": "阶段/规则与预期不一致"}
+        return {"verdict": "mismatch", "diffs": diffs, "note": "阶段/规则/诊断与预期不一致"}
     return {"verdict": "PASS", "diffs": [],
             "note": "阶段 ok/skip 与规则编号集合全部匹配（scope: {}）".format(
                 bind.get("verification_scope") or "-")}
