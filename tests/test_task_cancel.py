@@ -118,11 +118,13 @@ def test_verifier_timeout_marks_aborted_timeout(tmp_path, monkeypatch):
     monkeypatch.setattr(Verifier, "static_check",
                         lambda self, code, parsed: VerifyResult(True, "static"))
 
-    def fake_run(*args, **kwargs):
-        time.sleep(0.15)
-        raise subprocess.TimeoutExpired(args[0] if args else "cmd", kwargs.get("timeout"))
+    def fake_run_process(cmd, timeout=None, env=None, cancel_check=None, poll=0.05):
+        time.sleep(min(timeout or 0.15, 0.15))
+        if cancel_check is not None:
+            cancel_check()
+        raise subprocess.TimeoutExpired(cmd, timeout)
 
-    monkeypatch.setattr(verifier_mod.subprocess, "run", fake_run)
+    monkeypatch.setattr(jobs, "run_process", fake_run_process)
     v = Verifier(timeout=0.05)
     res = v.verify("void setup(){}", {"chip": "esp32s3", "pinmux": []}, str(code_path))
     assert res["ok"] is False and res["aborted"] == "timeout"
