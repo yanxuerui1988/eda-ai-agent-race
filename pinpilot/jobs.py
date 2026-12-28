@@ -142,32 +142,64 @@ def kill_process_tree(proc: Any) -> None:
     pid = getattr(proc, "pid", None)
     if not pid:
         return
+    killed = False
     if os.name == "nt":
         try:
-            subprocess.run(["taskkill", "/F", "/T", "/PID", str(pid)],
-                           capture_output=True, timeout=10)
+            res = subprocess.run(["taskkill", "/F", "/T", "/PID", str(pid)],
+                                 capture_output=True, timeout=10)
+            killed = (res.returncode == 0)
         except Exception:  # noqa: BLE001
             pass
     else:
         try:
-            os.killpg(os.getpgid(pid), signal.SIGKILL)
+            pgid = os.getpgid(pid)
+            # 只杀独立会话/进程组，绝不误杀父进程所在组
+            if pgid != os.getpgrp():
+                os.killpg(pgid, signal.SIGKILL)
+                killed = True
+            else:
+                os.kill(pid, signal.SIGKILL)
+                killed = True
         except Exception:  # noqa: BLE001
             try:
                 os.kill(pid, signal.SIGKILL)
+                killed = True
             except Exception:  # noqa: BLE001
                 pass
+    if not killed:
+        try:
+            proc.kill()
+        except Exception:  # noqa: BLE001
+            pass
     try:
-        proc.kill()
+        proc.wait(timeout=3)
     except Exception:  # noqa: BLE001
         pass
+
+
+def _drain_stream(stream: Any, buf: "bytearray") -> None:
+    try:
+        while True:
+            chunk = stream.read(65536)
+            if not chunk:
+                break
+            buf.extend(chunk)
+    except Exception:  # noqa: BLE001
+        pass
+    finally:
+        try:
+            stream.close()
+        except Exception:  # noqa: BLE001
+            pass
 
 
 def run_process(cmd: Sequence[str], timeout: Optional[float] = None,
                 env: Optional[Dict[str, str]] = None,
                 cancel_check: Optional[Callable[[], None]] = None,
                 poll: float = 0.05) -> "subprocess.CompletedProcess":
-    """带整棵进程树清理的子进程执行器（替代裸 subprocess.run）。
+    """带整棵进程树清理 + 并发管道抽干的子进程执行器（替代裸 subprocess.run）。
 
+    - 双线程持续抽干 stdout/stderr：避免大输出填满管道导致子进程阻塞、误判超时或死锁；
     - 超时：先杀整棵进程树再抛 subprocess.TimeoutExpired，避免孙进程残留继续写存档/占串口；
     - 取消：轮询 cancel_check（可抛 JobCancelled/JobTimeout），命中同样先杀树再抛；
     - 输出：bytes 按 UTF-8 解码（errors=replace），返回 CompletedProcess。
@@ -181,6 +213,21 @@ def run_process(cmd: Sequence[str], timeout: Optional[float] = None,
     else:
         kwargs["start_new_session"] = True
     proc = subprocess.Popen(list(cmd), **kwargs)
+    out_buf, err_buf = bytearray(), bytearray()
+    readers: List[threading.Thread] = []
+    for stream, buf in ((proc.stdout, out_buf), (proc.stderr, err_buf)):
+        t = threading.Thread(target=_drain_stream, args=(stream, buf), daemon=True)
+        t.start()
+        readers.append(t)
+
+    def _join() -> None:
+        for t in readers:
+            t.join(timeout=2)
+
+    def _abort() -> None:
+        kill_process_tree(proc)
+        _join()
+
     deadline = (time.time() + timeout) if timeout else None
     try:
         while True:
@@ -191,26 +238,21 @@ def run_process(cmd: Sequence[str], timeout: Optional[float] = None,
                 try:
                     cancel_check()
                 except BaseException:
-                    kill_process_tree(proc)
-                    try:
-                        proc.communicate(timeout=3)
-                    except Exception:  # noqa: BLE001
-                        pass
+                    _abort()
                     raise
             if deadline is not None and time.time() >= deadline:
-                kill_process_tree(proc)
-                out, err = b"", b""
-                try:
-                    out, err = proc.communicate(timeout=5)
-                except Exception:  # noqa: BLE001
-                    pass
+                _abort()
                 raise subprocess.TimeoutExpired(list(cmd), timeout,
-                                                output=out, stderr=err)
+                                                output=bytes(out_buf),
+                                                stderr=bytes(err_buf))
             time.sleep(poll)
-        out, err = proc.communicate()
+        _join()
         return subprocess.CompletedProcess(list(cmd), proc.returncode,
-                                           _decode(out), _decode(err))
+                                           _decode(bytes(out_buf)),
+                                           _decode(bytes(err_buf)))
     except BaseException:
         if proc.poll() is None:
-            kill_process_tree(proc)
+            _abort()
+        else:
+            _join()
         raise

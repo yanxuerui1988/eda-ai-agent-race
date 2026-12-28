@@ -218,3 +218,40 @@ def test_run_process_cancel_kills_whole_process_tree(tmp_path):
     pid = int(pidfile.read_text(encoding="utf-8").strip())
     assert _wait_dead(pid), f"取消后孙进程 {pid} 仍存活"
     assert ctl.status == "cancelled"
+
+
+def test_run_process_drains_large_output_without_pipe_deadlock():
+    """大输出（>管道缓冲）不得阻塞/误判超时：stdout/stderr 并发抽干。"""
+    code = "import sys; sys.stdout.write('x'*1200000); sys.stderr.write('y'*1200000); sys.stdout.flush()"
+    res = jobs.run_process([sys.executable, "-c", code], timeout=15)
+    assert res.returncode == 0
+    assert len(res.stdout) == 1200000 and len(res.stderr) == 1200000
+
+
+def test_cancel_flag_isolated_between_jobs():
+    """取消不粘滞：旧 JobControl 取消后，新任务的 JobControl 正常可跑。"""
+    old = jobs.JobControl("verify")
+    old.cancel()
+    new = jobs.JobControl("verify")
+    new.check()  # 不应抛 JobCancelled
+    res = jobs.run_process([sys.executable, "-c", "print('fresh')"], timeout=10,
+                           cancel_check=new.check)
+    assert res.returncode == 0 and "fresh" in res.stdout
+
+
+def test_windows_taskkill_branch_checked(monkeypatch):
+    """Windows 分支：taskkill 返回非 0 时必须回退 proc.kill（不静默放过）。"""
+    called = {"kill": 0, "wait": 0}
+    class P:
+        pid = 43210
+        def kill(self):
+            called["kill"] += 1
+        def wait(self, timeout=None):
+            called["wait"] += 1
+            return 0
+    monkeypatch.setattr(jobs.os, "name", "nt")
+    monkeypatch.setattr(jobs.subprocess, "run",
+                        lambda *a, **k: type("R", (), {"returncode": 1})())
+    monkeypatch.setattr(jobs.time, "sleep", lambda s: None)
+    jobs.kill_process_tree(P())
+    assert called["kill"] == 1 and called["wait"] == 1
