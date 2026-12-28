@@ -23,6 +23,9 @@ jobs:
       PYTHONUTF8: "1"
     steps:
       - uses: actions/checkout@v4
+        with:
+          # 明文令牌扫描要扫全历史，浅克隆会漏
+          fetch-depth: 0
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
@@ -58,3 +61,5 @@ jobs:
         run: python tools/check_casepack_manifest.py
       - name: Casepack matrix freshness
         run: python tools/check_casepack_matrix.py
+      - name: Secret scan (worktree + full history)
+        run: python tools/check_secrets.py --history

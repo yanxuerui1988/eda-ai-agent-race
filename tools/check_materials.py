@@ -15,7 +15,7 @@
     2. equiv_numbers             provider_equiv.json → 11/15、3/10 与 README / 口径表一致
     3. compile_numbers           compile_case{1,2,3}.json → 各 4/5，且编译失败组 ⊂ 静态失败组
     4. rules_doc                 docs/规则库.md 与 pinpilot/rules.py 渲染结果一致、条数口径一致
-    5. no_secret_like            工作树里不得出现 `sk-` 开头的长密钥形态字符串
+    5. no_secret_like            工作树里不得出现明文令牌（判定复用 tools/check_secrets.py）
     6. readme_numbering          README「评审 3 分钟路径」编号连续不重复
     7. guard_mcp_evidence        guard_evidence.txt 3/3、mcp_smoke.txt 9 步 / 4 工具 与文档口径一致
     8. locked_numbers            只读断言冻结口径（34/11-15/3-10/12-15/9-4/3-3）未漂移
@@ -211,7 +211,12 @@ def check_rules_doc() -> list:
 
 
 def check_no_secret_like() -> list:
-    pat = re.compile(r"sk-[A-Za-z0-9]{20,}")
+    """工作树不得出现明文令牌；判定（含占位符放行）复用 tools/check_secrets.py，避免两套规则打架。"""
+    tools_dir = os.path.join(ROOT, "tools")
+    if tools_dir not in sys.path:
+        sys.path.insert(0, tools_dir)
+    import check_secrets  # noqa: E402  （同目录工具，按路径导入）
+
     hits = []
     for dirpath, dirnames, filenames in os.walk(ROOT):
         dirnames[:] = [d for d in dirnames if d not in (".git", "__pycache__", "runs", ".pytest_cache")]
@@ -222,13 +227,14 @@ def check_no_secret_like() -> list:
             try:
                 with open(p, encoding="utf-8", errors="ignore") as fh:
                     for i, line in enumerate(fh, 1):
-                        if pat.search(line):
+                        if check_secrets.find_tokens(line):
                             hits.append(f"{os.path.relpath(p, ROOT)}:{i}")
                             break
             except OSError:
                 pass
     return [{"name": "no_secret_like", "ok": not hits,
-             "detail": "工作树无 sk- 长密钥形态字符串" if not hits else "命中: " + "; ".join(hits[:8])}]
+             "detail": "工作树无明文令牌（含 sk- / gh*_ / AIza / xox / AKID，占位符放行）" if not hits
+                       else "命中: " + "; ".join(hits[:8])}]
 
 
 def check_readme_numbering() -> list:
