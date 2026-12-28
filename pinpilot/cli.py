@@ -24,7 +24,7 @@ from .viz import render_pinmap
 from .report import render_report
 from .server import serve
 from .repair import run_with_repair
-from .runs import Run, list_runs, summarize
+from .runs import Run, list_runs, summarize, verify_run
 
 
 def _load_netlist(args) -> dict:
@@ -372,7 +372,49 @@ def cmd_run(args) -> int:
     return 1
 
 
+def cmd_audit(args) -> int:
+    """凭据 / 敏感信息只读扫描（脱敏审计，不修改任何文件）。"""
+    from . import audit
+
+    paths = list(getattr(args, "paths", None) or ["docs"])
+    try:
+        result = audit.scan_paths(paths)
+    except ValueError as exc:
+        print(f"[PinPilot] 错误: {exc}", file=sys.stderr)
+        return 2
+    if getattr(args, "json", False):
+        print(json.dumps(result, ensure_ascii=False, indent=2))
+    else:
+        verdict = "通过" if result["passed"] else "未通过"
+        print(f"[PinPilot] 凭据审计：扫描 {result['scanned_files']} 个文件，"
+              f"命中 {result['finding_count']} 条 —— {verdict}")
+        if result.get("counts"):
+            print("  分类：" + "，".join(f"{k}={v}" for k, v in sorted(result["counts"].items())))
+        for f in result.get("findings") or []:
+            print(f"  {f['path']}:{f['line']}  [{f['kind']}]  {f['redacted']}")
+        print(f"  （{result['note']}）")
+    return 0 if result["passed"] else 1
+
+
 def cmd_runs(args) -> int:
+    verify_id = getattr(args, "verify", "")
+    if verify_id:
+        res = verify_run(verify_id)
+        if getattr(args, "json", False):
+            print(json.dumps(res, ensure_ascii=False, indent=2))
+        else:
+            labels = {"ok": "OK（产物与 manifest 一致）",
+                      "mismatch": "FAIL（哈希不匹配，产出物被改动）",
+                      "missing": "FAIL（产物缺失）",
+                      "unverified": "未校验（旧存档无 manifest.json，不做篡改判断）",
+                      "not_found": "未找到存档"}
+            print(f"[PinPilot] 存档 runs/{verify_id} 完整性：{labels.get(res['status'], res['status'])}；"
+                  f"已校验 {res['checked']} 个产物")
+            for n in res.get("mismatched") or []:
+                print(f"  哈希不匹配: {n}")
+            for n in res.get("missing") or []:
+                print(f"  缺失: {n}")
+        return {"ok": 0, "unverified": 0, "mismatch": 1, "missing": 1, "not_found": 2}.get(res["status"], 1)
     runs = list_runs(getattr(args, "limit", 20) or 20)
     if not runs:
         print("[PinPilot] 暂无运行存档。跑一次 `pinpilot run` 或打开 Web 控制台即可生成。")
@@ -470,6 +512,13 @@ def build_parser() -> argparse.ArgumentParser:
     sp_diff.add_argument("--html", help="写单文件 HTML 影响报告（内联 CSS，无外链）")
     sp_diff.set_defaults(func=cmd_diff)
 
+    sp_audit = sub.add_parser("audit", help="凭据/敏感信息只读扫描（脱敏审计，不修改文件）")
+    sp_audit.add_argument("--paths", nargs="+", default=["docs"],
+                          help="要扫描的文件或目录，可多个（默认 docs）")
+    sp_audit.add_argument("--json", action="store_true",
+                          help="输出完整 JSON（schema_version=1，命中仅含脱敏行）")
+    sp_audit.set_defaults(func=cmd_audit)
+
     sp_pin = sub.add_parser("pins", help="查芯片手册：引脚能力 / 按需求找脚")
     sp_pin.add_argument("--chip", default="", help="芯片型号；留空列出已收录芯片")
     sp_pin.add_argument("--pin", default="", help="查单颗脚，如 GPIO43")
@@ -498,6 +547,9 @@ def build_parser() -> argparse.ArgumentParser:
     sp_runs = sub.add_parser("runs", help="列出运行存档（回溯每次生成/验证的输入、产物与结论）")
     sp_runs.add_argument("--limit", type=int, default=20, help="最多列多少条，默认 20")
     sp_runs.add_argument("--open", default="", help="展开某次存档：目录、产物清单、阶段时间线")
+    sp_runs.add_argument("--verify", default="",
+                         help="校验某次存档完整性（sha256 manifest）：ok / mismatch / missing / unverified")
+    sp_runs.add_argument("--json", action="store_true", help="配合 --verify 输出 JSON")
     sp_runs.set_defaults(func=cmd_runs)
 
     return p

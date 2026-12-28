@@ -19,6 +19,7 @@
 """
 from __future__ import annotations
 
+import hashlib
 import json
 import os
 import re
@@ -29,6 +30,7 @@ from typing import Any, Dict, List, Optional
 
 REPO_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 _META = "meta.json"
+_MANIFEST = "manifest.json"
 # run_id 只允许安全字符，杜绝 ../ 之类的路径穿越
 _ID_RE = re.compile(r"^[0-9A-Za-z_.-]{4,80}$")
 
@@ -169,8 +171,27 @@ class Run:
         if tokens:
             self.meta["tokens"] = tokens
         self.meta["duration"] = round(time.time() - self._t0, 2)
+        self._write_manifest()
         self.save()
         return self.meta
+
+    def _write_manifest(self) -> None:
+        """给本次存档的全部产物写 sha256 清单（manifest.json，不含 meta 自身）。"""
+        files: Dict[str, str] = {}
+        for name in (self.meta.get("artifacts") or []):
+            safe = os.path.basename(name)
+            path = os.path.join(self.dir, safe)
+            if os.path.isfile(path):
+                files[safe] = _file_sha256(path)
+        manifest = {"schema_version": "1", "algo": "sha256",
+                    "created_at": _now(), "files": files}
+        target = os.path.join(self.dir, _MANIFEST)
+        tmp = target + ".tmp"
+        with open(tmp, "w", encoding="utf-8") as fh:
+            json.dump(manifest, fh, ensure_ascii=False, indent=2)
+        os.replace(tmp, target)
+        self.meta["integrity"] = {"schema_version": "1", "algo": "sha256",
+                                  "manifest": _MANIFEST, "files": len(files)}
 
     def read(self, name: str) -> Optional[str]:
         safe = os.path.basename(name)
@@ -182,6 +203,63 @@ class Run:
                 return fh.read()
         except (UnicodeDecodeError, OSError):
             return None
+
+
+def _file_sha256(path: str) -> str:
+    h = hashlib.sha256()
+    with open(path, "rb") as fh:
+        for chunk in iter(lambda: fh.read(1 << 16), b""):
+            h.update(chunk)
+    return h.hexdigest()
+
+
+def verify_run(run_id: str, root: Optional[str] = None) -> Dict[str, Any]:
+    """校验一次存档的产物完整性（对照 manifest.json 的 sha256）。
+
+    返回 status: ok / mismatch / missing / unverified（旧存档无 manifest，不误报）/ not_found。
+    """
+    base = root or runs_root()
+    out: Dict[str, Any] = {
+        "run_id": run_id, "schema_version": "1", "status": "not_found",
+        "checked": 0, "mismatched": [], "missing": [], "files": {},
+    }
+    if not _ID_RE.match(run_id or "") or not os.path.isfile(
+            os.path.join(base, run_id, _META)):
+        return out
+    rdir = os.path.join(base, run_id)
+    mpath = os.path.join(rdir, _MANIFEST)
+    if not os.path.isfile(mpath):
+        out["status"] = "unverified"
+        out["note"] = "旧存档无 manifest.json，无法校验（不做篡改判断）"
+        return out
+    try:
+        with open(mpath, encoding="utf-8") as fh:
+            manifest = json.load(fh)
+    except (OSError, json.JSONDecodeError):
+        out["status"] = "mismatch"
+        out["mismatched"] = [_MANIFEST]
+        out["note"] = "manifest.json 损坏"
+        return out
+    files = manifest.get("files") or {}
+    out["checked"] = len(files)
+    for name, digest in files.items():
+        safe = os.path.basename(str(name))
+        path = os.path.join(rdir, safe)
+        if not os.path.isfile(path):
+            out["missing"].append(safe)
+            out["files"][safe] = "missing"
+        elif _file_sha256(path) != digest:
+            out["mismatched"].append(safe)
+            out["files"][safe] = "mismatch"
+        else:
+            out["files"][safe] = "ok"
+    if out["mismatched"]:
+        out["status"] = "mismatch"
+    elif out["missing"]:
+        out["status"] = "missing"
+    else:
+        out["status"] = "ok"
+    return out
 
 
 def record_advice(payload: Dict[str, Any], chip: str = "") -> Dict[str, Any]:

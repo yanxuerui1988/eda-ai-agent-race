@@ -43,7 +43,7 @@ from .matrix import build_html as build_matrix_html
 from .netlist_parser import NetlistParser
 from .report import render_report
 from .repair import build_repair_prompt, guard_repair, guard_retry_block, parse_stage_logs
-from .runs import Run, list_runs, runs_root, summarize
+from .runs import Run, list_runs, runs_root, summarize, verify_run
 from .verifier import Verifier
 from .viz import render_pinmap
 
@@ -235,6 +235,8 @@ class Handler(BaseHTTPRequestHandler):
                 self._api_runs()
             elif path == "/api/run":
                 self._api_run(qs)
+            elif path == "/api/run_verify":
+                self._api_run_verify(qs)
             elif path == "/api/run/file":
                 self._api_run_file(qs)
             else:
@@ -745,7 +747,17 @@ class Handler(BaseHTTPRequestHandler):
             "dir": run.dir,
             "code": run.read("code.ino") or "",
             "prompt": run.read("prompt.txt") or "",
+            "integrity": verify_run(run.id),
         })
+
+    def _api_run_verify(self, qs: Dict[str, list]) -> None:
+        """存档完整性校验（对照 manifest.json 的 sha256）：ok / mismatch / missing / unverified / not_found。"""
+        rid = _one(qs, "id")
+        if not rid:
+            self._json({"error": "缺少 id 参数"}, 400)
+            return
+        res = verify_run(rid)
+        self._json(res, 404 if res.get("status") == "not_found" else 200)
 
     def _api_run_file(self, qs: Dict[str, list]) -> None:
         """按存档 id + 产物名取原始文件（引脚图 / 体检报告 / 代码 / 串口日志）。"""

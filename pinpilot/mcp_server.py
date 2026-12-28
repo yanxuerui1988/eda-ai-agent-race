@@ -104,8 +104,15 @@ _TOOLS: List[Dict[str, Any]] = [
 ]
 
 
+SCHEMA_VERSION = "1"
+
+
 class ToolError(Exception):
     """工具执行失败（回成 MCP 的 isError 内容，不炸掉整个服务）。"""
+
+    def __init__(self, message: str, code: str = "TOOL_ERROR") -> None:
+        super().__init__(message)
+        self.code = code
 
 
 # ------------------------------------------------------------------ 工具实现
@@ -114,13 +121,13 @@ def _load_parsed(netlist_path: str, project_path: str, chip: str) -> Dict[str, A
     from .netlist_parser import NetlistParser
 
     if not netlist_path and not project_path:
-        raise ToolError("需要 netlist_path 或 project_path")
+        raise ToolError("需要 netlist_path 或 project_path", "MISSING_INPUT")
     bridge = EDABridge()
     try:
         netlist = (bridge.load_netlist(netlist_path) if netlist_path
                    else bridge.export_netlist(project_path))
     except (OSError, EDABridgeError) as exc:
-        raise ToolError(f"读网表失败：{exc}") from exc
+        raise ToolError(f"读网表失败：{exc}", "NETLIST_READ_FAILED") from exc
     return NetlistParser().parse(netlist, chip or None)
 
 
@@ -167,10 +174,13 @@ def tool_verify(args: Dict[str, Any]) -> Dict[str, Any]:
     code = args.get("code") or ""
     code_path = args.get("code_path") or ""
     if not code and code_path:
-        with open(code_path, "r", encoding="utf-8", errors="replace") as fh:
-            code = fh.read()
+        try:
+            with open(code_path, "r", encoding="utf-8", errors="replace") as fh:
+                code = fh.read()
+        except OSError as exc:
+            raise ToolError(f"读代码失败：{exc}", "CODE_READ_FAILED") from exc
     if not code:
-        raise ToolError("需要 code 或 code_path")
+        raise ToolError("需要 code 或 code_path", "MISSING_INPUT")
 
     parsed = _load_parsed(args.get("netlist_path", ""), args.get("project_path", ""),
                           args.get("chip", ""))
@@ -220,20 +230,47 @@ _HANDLERS = {
 }
 
 
+def _structured(ok: bool, tool: str, code: str = "", payload: Any = None,
+                error: str = "") -> Dict[str, Any]:
+    """统一机器可读结构化结果（MCP structuredContent 扩展；旧 content/isError 保留）。"""
+    sc: Dict[str, Any] = {"schema_version": SCHEMA_VERSION, "tool": tool,
+                          "ok": bool(ok), "error_code": "" if ok else (code or "TOOL_ERROR")}
+    if ok:
+        sc["result"] = payload
+    else:
+        sc["error"] = error
+    return sc
+
+
 def call_tool(name: str, args: Optional[Dict[str, Any]]) -> Dict[str, Any]:
-    """执行一个工具，返回 MCP ``tools/call`` 的 result 结构。"""
+    """执行一个工具，返回 MCP ``tools/call`` 的 result 结构。
+
+    保留旧字段 ``content`` / ``isError``；新增 ``structuredContent``：
+    ``{"schema_version":"1","tool":...,"ok":bool,"error_code":...,"result"|"error"}``。
+    """
     handler = _HANDLERS.get(name)
     if handler is None:
-        raise ToolError(f"未知工具：{name}")
+        msg = f"未知工具：{name}"
+        return {"content": [{"type": "text", "text": msg}], "isError": True,
+                "structuredContent": _structured(False, name, "UNKNOWN_TOOL", error=msg)}
+    if args is not None and not isinstance(args, dict):
+        msg = "arguments 必须是对象（dict）"
+        return {"content": [{"type": "text", "text": msg}], "isError": True,
+                "structuredContent": _structured(False, name, "INVALID_ARGUMENTS", error=msg)}
     try:
         payload = handler(args or {})
     except ToolError as exc:
-        return {"content": [{"type": "text", "text": str(exc)}], "isError": True}
+        msg = str(exc)
+        return {"content": [{"type": "text", "text": msg}], "isError": True,
+                "structuredContent": _structured(False, name, getattr(exc, "code", "TOOL_ERROR"),
+                                                 error=msg)}
     except Exception as exc:                       # 兜底：工具崩了也不能崩服务
-        return {"content": [{"type": "text", "text": f"{type(exc).__name__}: {exc}"}],
-                "isError": True}
+        msg = f"{type(exc).__name__}: {exc}"
+        return {"content": [{"type": "text", "text": msg}], "isError": True,
+                "structuredContent": _structured(False, name, "INTERNAL_ERROR", error=msg)}
     text = json.dumps(payload, ensure_ascii=False, indent=2)
-    return {"content": [{"type": "text", "text": text}], "isError": False}
+    return {"content": [{"type": "text", "text": text}], "isError": False,
+            "structuredContent": _structured(True, name, payload=payload)}
 
 
 # ------------------------------------------------------------------ JSON-RPC
