@@ -410,19 +410,32 @@ def build_bundle(case_id: str, root: Optional[str] = None,
                    for st in stages if st["stage"] in ("static", "compile")]
 
     net_rel = _rel(netlist_path, root) if netlist_path else ""
+    code_abs = code.get("absolute_path") or code.get("path") or ""
+    net_abs = netlist_path or ""
     commands = []
     if code.get("available"):
         commands.append(
             'python -m pinpilot.cli report --code "{}" --out "{}/report.html"'.format(
-                code["path"], "<out_dir>"))
+                code_abs, "<out_dir>"))
     commands.append(
         'python -m pinpilot.cli reproduce --case "{}" --json'.format(case_id))
     if netlist.get("available") and code.get("available"):
         commands.append(
             'python -m pinpilot.cli advise --netlist "{}" --chip {} --verify'.format(
-                net_rel or "<netlist.json>", chip or "<chip>"))
+                net_abs or "<netlist.json>", chip or "<chip>"))
 
     needs_hw = failing in ("upload", "serial")
+    bindings = _bindings(code, netlist_path, needs_hw)
+    if kind == "hil_report":
+        bindings["netlist_binding_note"] = (
+            "网表 sha256 绑的是仓库内示例网表证据，不一定等于该次上板实际所用网表；"
+            "故该样本只能作局部静态重放")
+    replay_verdict = "ready"
+    missing = [k for k in ("rulepack_hash", "code_sha256", "netlist_sha256")
+               if not bindings.get(k)]
+    if missing:
+        replay_verdict = "unverified"
+        bindings["missing"] = missing
     bundle: Dict[str, Any] = {
         "schema_version": SCHEMA_VERSION,
         "status": "ok",
@@ -443,8 +456,8 @@ def build_bundle(case_id: str, root: Optional[str] = None,
         "diagnostics": _diagnostics(stages, failing),
         "netlist": dict(netlist, source_rel=net_rel),
         "code": code,
-        "bindings": _bindings(code, netlist_path, needs_hw),
-        "replay": {"commands": commands,
+        "bindings": bindings,
+        "replay": {"verdict": replay_verdict, "commands": commands,
                    "offline_static": bool(code.get("available")),
                    "needs_hardware": needs_hw,
                    "boundary": ("该样本的失败点在板端回读，离线只能重放静态与编译部分，"
@@ -498,6 +511,9 @@ def replay_markdown(bundle: Dict[str, Any]) -> str:
         "",
         "## 重放绑定（缺绑定只能标 unverified，不能算 PASS）",
         "",
+        f"- 重放状态：`{bundle['replay'].get('verdict')}`"
+        + (f"（缺 {', '.join((bundle.get('bindings') or {}).get('missing') or [])}）"
+           if bundle['replay'].get("verdict") != "ready" else ""),
         f"- 预期口径版本：`{b.get('expected_schema','')}`；规则包 hash：`{(b.get('rulepack_hash') or '（缺失）')[:16]}`…",
         f"- 代码 sha256：`{(b.get('code_sha256') or '（缺失）')[:16]}`…；网表 sha256：`{(b.get('netlist_sha256') or '（缺失）')[:16]}`…",
         f"- 验证范围：{b.get('verification_scope','')}",
@@ -626,6 +642,9 @@ def bundle_lines(bundle: Dict[str, Any]) -> List[str]:
         bundle["diagnostics"]["stage_hint_code"] or "-",
         "、".join(bundle["diagnostics"]["rule_ids"]) or "-"))
     bd = bundle.get("bindings") or {}
+    out.append("重放状态：{}".format(bundle["replay"].get("verdict") or "-")
+               + (f"（缺 {'、'.join(bd.get('missing') or [])}）"
+                  if bundle["replay"].get("verdict") != "ready" else ""))
     out.append("重放绑定：rulepack {} 代码 {} 网表 {} 范围 {}".format(
         (bd.get("rulepack_hash") or "缺失")[:12],
         (bd.get("code_sha256") or "缺失")[:12],

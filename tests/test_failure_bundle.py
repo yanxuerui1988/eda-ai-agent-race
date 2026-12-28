@@ -151,6 +151,20 @@ def test_bindings_gate_pass():
     assert "可重放" in run_ok["bindings"]["verification_scope"]
 
 
+def test_missing_code_binding_is_unverified():
+    """无代码产物的样本不能自称 ready：必须标 unverified 并列出缺失绑定。"""
+    b = casepack.build_bundle("case2_hil_esp01", root=REPO)
+    assert b["status"] == "ok"
+    assert b["replay"]["verdict"] == "unverified"
+    assert "code_sha256" in (b["bindings"].get("missing") or [])
+    assert b["bindings"]["netlist_binding_note"].startswith("网表 sha256 绑的是")
+    # 命令必须是绝对路径，从任意 cwd 都能跑
+    for cmd in b["replay"]["commands"]:
+        if "reproduce --case" in cmd:
+            continue
+        assert "<out_dir>" in cmd or os.path.isabs(cmd.split('"')[1])
+
+
 def test_cli_case_json_contract(tmp_path):
     p = _cli(["reproduce", "--case", "case2_siliconflow", "--json"], cwd=tmp_path)
     assert p.returncode == 0, p.stderr
