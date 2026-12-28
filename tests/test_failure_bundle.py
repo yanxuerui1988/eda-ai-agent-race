@@ -1,0 +1,130 @@
+# -*- coding: utf-8 -*-
+"""第十四轮：失败复现包（reproduce --case）——最小网表 + 代码 + 命令 + 预期 + 诊断码。"""
+from __future__ import annotations
+
+import json
+import os
+import subprocess
+import sys
+
+import pytest
+
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+
+from pinpilot import casepack
+
+REPO = casepack.REPO_ROOT
+
+
+def _cli(args, cwd=None, timeout=180):
+    env = dict(os.environ, PYTHONIOENCODING="utf-8", PINPILOT_MOCK="1", PYTHONPATH=REPO)
+    return subprocess.run([sys.executable, "-m", "pinpilot.cli"] + args,
+                          cwd=str(cwd or REPO), capture_output=True, text=True,
+                          encoding="utf-8", errors="replace", env=env, timeout=timeout)
+
+
+def _fake_run(runs_root, run_id="20260101-000000-esp32s3-mock"):
+    rdir = os.path.join(str(runs_root), run_id)
+    os.makedirs(rdir, exist_ok=True)
+    meta = {
+        "id": run_id, "created_at": "2026-01-01T00:00:00+08:00", "chip": "esp32s3",
+        "provider": "deepseek", "model": "deepseek-chat", "ok": False,
+        "artifacts": ["code_r1.ino", "parsed.json"],
+        "stages": [
+            {"name": "static", "status": "pass", "errors": [], "seconds": 0.01},
+            {"name": "compile", "status": "fail", "seconds": 3.2,
+             "errors": ["[E_COMPILE_FAILED] error: 'GPIO99' was not declared"]},
+            {"name": "serial", "status": "skip", "errors": [], "seconds": None},
+        ],
+    }
+    with open(os.path.join(rdir, "meta.json"), "w", encoding="utf-8") as fh:
+        json.dump(meta, fh, ensure_ascii=False)
+    pinmux = {"chip": "esp32s3", "pinmux": [
+        {"net": "NET_LED", "chip_pin": "GPIO2", "component": "U1",
+         "function": "GPIO_OUTPUT", "direction": "output"},
+        {"net": "NET_KEY", "chip_pin": "GPIO3", "component": "U1",
+         "function": "GPIO_INPUT", "direction": "input"},
+    ]}
+    with open(os.path.join(rdir, "parsed.json"), "w", encoding="utf-8") as fh:
+        json.dump(pinmux, fh, ensure_ascii=False)
+    with open(os.path.join(rdir, "code_r1.ino"), "w", encoding="utf-8") as fh:
+        fh.write("void setup(){ Serial.begin(115200); }\nvoid loop(){ Serial.println(\"PINPilot_OK\"); }\n")
+    return run_id
+
+
+def test_bundle_from_run_archive(tmp_path, monkeypatch):
+    monkeypatch.setenv("PINPILOT_RUNS_DIR", str(tmp_path / "runs"))
+    rid = _fake_run(tmp_path / "runs")
+    b = casepack.build_bundle(rid, root=REPO)
+    assert b["status"] == "ok" and b["kind"] == "run"
+    assert b["ok"] is False and b["failing_stage"] == "compile"
+    assert b["chip"] == "esp32s3"
+    assert b["diagnostics"]["stage_hint_code"] == "E_COMPILE_FAILED"
+    assert b["netlist"]["available"] and b["netlist"]["pin_count"] == 2
+    assert b["code"]["available"] and b["code"]["has_pinpilot_ok"] is True
+    assert len(b["code"]["sha256"]) == 64
+    assert "compile 阶段未通过" in b["expected"]["verdict"]
+    assert b["replay"]["needs_hardware"] is False
+
+
+def test_bundle_from_hil_report_serial_fail():
+    """siliconflow 串口 0 字节（真机不利样本）：失败点在板端，离线只能重放静态部分。"""
+    b = casepack.build_bundle("case2_siliconflow", root=REPO)
+    assert b["status"] == "ok" and b["kind"] == "hil_report"
+    assert b["ok"] is False and b["failing_stage"] == "serial"
+    assert b["replay"]["needs_hardware"] is True
+    assert b["code"]["path"].endswith("generated_case2_siliconflow.ino")
+    assert b["netlist"]["available"] and b["netlist"]["pin_count"] >= 3
+    assert "C09" in b["diagnostics"]["rule_ids"]
+    assert b["diagnostics"]["stage_hint_code"] == "W_STATIC_ONLY"
+    assert all(s["ok"] for s in b["expected"]["static_view"])
+    assert "不得把离线结果当成板端结论" in b["replay"]["boundary"]
+
+
+def test_bundle_static_only_keeps_overall_fail():
+    b = casepack.build_bundle("case2_siliconflow", root=REPO, static_only=True)
+    assert b["static_only_requested"] is True
+    assert b["ok"] is False and "static_only_note" in b["expected"]
+
+
+def test_bundle_static_fail_sample():
+    """zhipu 产物静态就不过（幻觉脚 + UART0 当普通 IO）。"""
+    b = casepack.build_bundle("case3_zhipu", root=REPO)
+    assert b["status"] == "ok"
+    assert b["failing_stage"] == "static"
+    assert b["diagnostics"]["stage_hint_code"] == "E_STATIC_VERIFY"
+    assert b["replay"]["needs_hardware"] is False
+    assert "可在离线静态复验中重现" in b["replay"]["boundary"]
+
+
+def test_unknown_and_ambiguous_case():
+    b = casepack.build_bundle("no_such_case_xyz", root=REPO)
+    assert b["status"] == "not_found" and b["candidates"] == []
+    amb = casepack.build_bundle("case3", root=REPO)
+    assert amb["status"] == "ambiguous" and len(amb["candidates"]) > 1
+    p = _cli(["reproduce", "--case", "no_such_case_xyz"])
+    assert p.returncode == 1 and "not_found" in p.stdout
+
+
+def test_write_bundle_files(tmp_path):
+    b = casepack.build_bundle("case2_siliconflow", root=REPO)
+    out = tmp_path / "pack"
+    files = casepack.write_bundle(b, str(out))
+    names = sorted(os.path.basename(f) for f in files)
+    assert names == ["REPLAY.md", "case.json", "code.ino", "netlist.json"]
+    md = (out / "REPLAY.md").read_text(encoding="utf-8")
+    assert "复现命令" in md and "串口" in md and b["code"]["sha256"][:16] in md
+    case = json.loads((out / "case.json").read_text(encoding="utf-8"))
+    assert case["schema_version"] == "1" and case["case_id"] == "case2_siliconflow"
+    net = json.loads((out / "netlist.json").read_text(encoding="utf-8"))
+    assert set(["meta", "components", "nets"]).issubset(net.keys())
+    assert net["meta"]["note"].startswith("只保留主控元件")
+
+
+def test_cli_case_json_contract(tmp_path):
+    p = _cli(["reproduce", "--case", "case2_siliconflow", "--json"], cwd=tmp_path)
+    assert p.returncode == 0, p.stderr
+    data = json.loads(p.stdout)
+    assert data["schema_version"] == "1" and data["status"] == "ok"
+    assert data["expected"]["failing_stage"] == "serial"
+    assert data["source"]["sha256"]

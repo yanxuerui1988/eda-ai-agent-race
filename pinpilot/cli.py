@@ -464,6 +464,31 @@ def cmd_reproduce(args) -> int:
     """主口径一键复现：只读派生全部冻结口径并逐项 PASS/FAIL（缺证据即 FAIL）。"""
     from . import reproduce
 
+    if getattr(args, "case", ""):
+        from . import casepack
+        root = getattr(args, "root", "") or None
+        bundle = casepack.build_bundle(args.case, root=root,
+                                       static_only=bool(getattr(args, "static", False)))
+        out_dir = getattr(args, "out", "")
+        if out_dir:
+            written = casepack.write_bundle(bundle, out_dir)
+        else:
+            written = []
+        if getattr(args, "json", False):
+            payload = dict(bundle)
+            if written:
+                payload["written"] = [w.replace("\\", "/") for w in written]
+            print(json.dumps(payload, ensure_ascii=False, indent=2))
+        else:
+            print(f"[PinPilot] 失败复现包 case={args.case}")
+            for line in casepack.bundle_lines(bundle):
+                print("  " + line)
+            if written:
+                print("  已写出：" + "、".join(os.path.basename(w) for w in written))
+        if bundle.get("status") != "ok":
+            return 1
+        return 0
+
     summary = reproduce.build_summary(root=getattr(args, "root", "") or None)
     if getattr(args, "json", False):
         print(json.dumps(summary, ensure_ascii=False, indent=2))
@@ -724,6 +749,12 @@ def build_parser() -> argparse.ArgumentParser:
     sp_rep2.add_argument("--summary", action="store_true", help="打印 13 项主口径汇总（默认行为）")
     sp_rep2.add_argument("--root", default="", help="仓库根目录（默认取包所在仓库；便于从任意 cwd 调用）")
     sp_rep2.add_argument("--json", action="store_true", help="输出完整 JSON（schema_version=1）")
+    sp_rep2.add_argument("--case", default="",
+                         help="失败复现包：runs/ 存档 id 或 docs/report_*.json 关键词（如 case2_siliconflow）")
+    sp_rep2.add_argument("--static", action="store_true",
+                         help="配合 --case：只声明静态/编译可重放部分（板端阶段仍标需硬件）")
+    sp_rep2.add_argument("--out", default="",
+                         help="配合 --case：把包裹写到目录（case.json / netlist.json / code.ino / REPLAY.md）")
     sp_rep2.set_defaults(func=cmd_reproduce)
 
     sp_rp = sub.add_parser("rulepack", help="规则包版本化：version / diff / --archive 存档绑定")
