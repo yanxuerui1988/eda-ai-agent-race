@@ -141,6 +141,26 @@ class HistoryCoverageError(RuntimeError):
     """blob 覆盖不足：对象没解析完就结束，扫出来的"零命中"不可信。"""
 
 
+class LfsUnscannedError(RuntimeError):
+    """仓库启用 Git LFS：库里只有指针，真实字节不在对象库，扫了也不算覆盖。"""
+
+
+def find_lfs_pointers(root: str) -> list:
+    """返回启用 filter=lfs 的 .gitattributes 路径（这些文件的真实内容无法被本工具覆盖）。"""
+    hits = []
+    for rel in _tracked_files(root):
+        if os.path.basename(rel) != ".gitattributes":
+            continue
+        try:
+            with open(os.path.join(root, rel), "r", encoding="utf-8", errors="replace") as fh:
+                body = fh.read()
+        except OSError:
+            continue
+        if "filter=lfs" in body.replace(" ", ""):
+            hits.append(rel)
+    return hits
+
+
 def scan_history(root: str, chunk: int = 200) -> list:
     """扫全部历史 blob（按字节流，不跳二进制、不受 .gitattributes 影响）。"""
     shallow = os.path.join(root, ".git", "shallow")
@@ -161,15 +181,21 @@ def scan_history(root: str, chunk: int = 200) -> list:
         raise ShallowHistoryError("NO_OBJECTS")
 
     types = {}
-    check = subprocess.run(
-        ["git", "cat-file", "--batch-check"],
-        cwd=root, input="\n".join(shas).encode(), capture_output=True,
+    raw = subprocess.run(
+        ["git", "cat-file", "--batch-all-objects",
+         "--batch-check=%(objectname) %(objecttype)"],
+        cwd=root, capture_output=True,
     ).stdout.decode("utf-8", "replace")
-    for line in check.splitlines():
+    for line in raw.splitlines():
         parts = line.split()
         if len(parts) >= 2:
             types[parts[0]] = parts[1]
-    blob_shas = [sha for sha in shas if types.get(sha) == "blob"]
+    # 对象表用 --batch-all-objects 独立枚举：rev-list 自己漏项时，覆盖率不会跟着一起漏（自证陷阱）
+    unknown = [sha for sha in shas if sha not in types]
+    if unknown:
+        raise HistoryCoverageError(
+            "MISSING_OBJECT {}".format(unknown[0][:8]))
+    blob_shas = sorted(sha for sha, kind in types.items() if kind == "blob")
 
     findings = []
     parsed = 0
@@ -261,6 +287,17 @@ def main(argv=None) -> int:
     args = ap.parse_args(argv)
 
     root = os.path.abspath(args.root)
+    lfs = find_lfs_pointers(root)
+    if lfs:
+        if args.json:
+            print(json.dumps({"ok": False, "code": "LFS_UNSCANNED", "files": lfs},
+                             ensure_ascii=False, indent=2))
+        else:
+            print("[PinPilot] 明文令牌扫描：{}".format(args.root))
+            print("  ✗ LFS_UNSCANNED：{} 启用 filter=lfs，库里只有指针，真实字节不在对象库".format(
+                "、".join(lfs)))
+            print("  → FAIL（本工具不解析 LFS；请先 git lfs checkout 或改用非 LFS 存放）")
+        return 1
     findings = scan_paths(root)
     try:
         files_scanned = len(_tracked_files(root))

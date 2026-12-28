@@ -207,6 +207,74 @@ def test_coverage_shortfall_is_not_pass(git_repo, monkeypatch, capsys):
     assert "覆盖不足" in out
 
 
+def test_missing_object_is_not_pass(git_repo, monkeypatch, capsys):
+    """rev-list 列出的对象在对象库里查不到时必须 FAIL，而不是被当非 blob 跳过。"""
+    mod = _load()
+    real_run = subprocess.run
+
+    def fake_run(cmd, *args, **kwargs):
+        proc = real_run(cmd, *args, **kwargs)
+        if isinstance(cmd, list) and "rev-list" in cmd:
+            proc.stdout = proc.stdout + b"deadbeefdeadbeefdeadbeefdeadbeefdeadbeef ghost.txt\n"
+        return proc
+
+    monkeypatch.setattr(mod.subprocess, "run", fake_run)
+    with pytest.raises(mod.HistoryCoverageError) as exc:
+        mod.scan_history(str(git_repo))
+    assert "MISSING_OBJECT" in str(exc.value)
+
+
+def test_revlist_omission_cannot_hide_secret(git_repo, monkeypatch):
+    """rev-list 漏列某文件时，对象表仍由 --batch-all-objects 独立枚举，Key 照样命中。"""
+    mod = _load()
+    real_run = subprocess.run
+
+    def fake_run(cmd, *args, **kwargs):
+        proc = real_run(cmd, *args, **kwargs)
+        if isinstance(cmd, list) and "rev-list" in cmd:
+            keep = [ln for ln in proc.stdout.splitlines() if b"notes.md" not in ln]
+            proc.stdout = b"\n".join(keep) + b"\n"
+        return proc
+
+    monkeypatch.setattr(mod.subprocess, "run", fake_run)
+    history = mod.scan_history(str(git_repo))
+    assert any(item["type"] == "openai_style" for item in history)
+
+
+def test_lfs_repo_is_rejected(tmp_path, capsys):
+    """.gitattributes 启用 filter=lfs 时库里只有指针，必须 FAIL 而不是 PASS。"""
+    if shutil.which("git") is None:
+        pytest.skip("没有 git")
+
+    def writer(repo):
+        (repo / ".gitattributes").write_text("*.bin filter=lfs\n", encoding="utf-8")
+        (repo / "blob.bin").write_text("pointer only\n", encoding="utf-8")
+
+    repo = _git_repo_with(tmp_path, writer)
+    mod = _load()
+    assert mod.find_lfs_pointers(str(repo)) == [".gitattributes"]
+    code = mod.main(["--root", str(repo)])
+    out = capsys.readouterr().out
+    assert code == 1
+    assert "LFS_UNSCANNED" in out
+
+
+def test_allowlist_never_blanks_a_whole_file(tmp_path):
+    """白名单必须精确命中掩码；只写路径（哪怕通配）不能放掉同文件里的其它真 Key。"""
+    mod = _load()
+    allow_dir = tmp_path / "tools"
+    allow_dir.mkdir()
+    real = _fake_sk()
+    (allow_dir / "secret_allowlist.txt").write_text(
+        "tests/\tsk-" + real[-6:] + "\t旧桩\n", encoding="utf-8")
+    findings = [{"type": "openai_style", "where": "tests/test_x.py",
+                 "masked": real[:6] + "…" + real[-4:] + f"(len={len(real)})"}]
+    allow = mod.load_allowlist(str(tmp_path))
+    kept, skipped = mod._apply_allowlist(findings, allow)
+    assert skipped == []
+    assert len(kept) == 1
+
+
 def test_shallow_clone_is_rejected(tmp_path):
     """浅克隆下历史扫描必须显式 FAIL，而不是零命中即通过。"""
     mod = _load()
