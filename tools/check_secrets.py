@@ -259,7 +259,10 @@ def load_allowlist(root: str) -> dict:
             if len(parts) < 2:
                 continue
             suffix, masked = parts[0].strip(), parts[1].strip()
-            reason = parts[2].strip() if len(parts) > 2 else "（未写理由）"
+            reason = parts[2].strip() if len(parts) > 2 else ""
+            # 缺理由或缺掩码的行一律不生效（WorkBuddy 实测：一行无掩码行就能放行+exit 0）
+            if not masked or not reason or not suffix:
+                continue
             entries[(suffix, masked)] = reason
     return entries
 

@@ -275,6 +275,22 @@ def test_allowlist_never_blanks_a_whole_file(tmp_path):
     assert len(kept) == 1
 
 
+def test_allowlist_row_without_reason_does_not_allow(tmp_path):
+    """缺理由（或缺掩码）的白名单行必须不生效——WorkBuddy 实测：无掩码行曾直接放行 + exit 0。"""
+    mod = _load()
+    real = _fake_sk()
+    (tmp_path / "secret.txt").write_text("KEY={}\n".format(real), encoding="utf-8")
+    subprocess.run(["git", "init", "-q"], cwd=str(tmp_path), check=True)
+    subprocess.run(["git", "add", "-A"], cwd=str(tmp_path), check=True)
+    tools = tmp_path / "tools"
+    tools.mkdir()
+    (tools / "secret_allowlist.txt").write_text(
+        "secret.txt\t\t旧桩无理由\n".format(), encoding="utf-8")
+    assert mod.load_allowlist(str(tmp_path)) == {}
+    code = mod.main(["--root", str(tmp_path)])
+    assert code == 1
+
+
 def test_shallow_clone_is_rejected(tmp_path):
     """浅克隆下历史扫描必须显式 FAIL，而不是零命中即通过。"""
     mod = _load()
