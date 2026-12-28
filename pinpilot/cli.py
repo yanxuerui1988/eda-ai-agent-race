@@ -464,6 +464,22 @@ def cmd_reproduce(args) -> int:
     """主口径一键复现：只读派生全部冻结口径并逐项 PASS/FAIL（缺证据即 FAIL）。"""
     from . import reproduce
 
+    if getattr(args, "matrix", False):
+        from . import casepack_matrix
+        root = getattr(args, "root", "") or None
+        mat = casepack_matrix.build_matrix(root)
+        out_path = getattr(args, "matrix_out", "")
+        if out_path:
+            written = casepack_matrix.write_matrix(mat, out_path)
+            if not getattr(args, "json", False):
+                print(f"[PinPilot] 判定矩阵已写出 {written}")
+        if getattr(args, "json", False):
+            print(json.dumps(mat, ensure_ascii=False, indent=2))
+        else:
+            for line in casepack_matrix.matrix_lines(mat):
+                print("  " + line)
+        return 0
+
     if getattr(args, "manifest", False):
         from . import casepack
         root = getattr(args, "root", "") or None
@@ -849,6 +865,10 @@ def build_parser() -> argparse.ArgumentParser:
                          help="配合 --manifest：重写 pinpilot/casepack_manifest.json")
     sp_rep2.add_argument("--check", default="",
                          help="配合 --case：拿一次重放结果 JSON 实算对比（PASS/mismatch/rulepack_mismatch/unverified）")
+    sp_rep2.add_argument("--matrix", action="store_true",
+                         help="打印 13 个失败样本 × 五态判定矩阵（逐样本静态实跑派生，不碰硬件）")
+    sp_rep2.add_argument("--matrix-out", default="",
+                         help="配合 --matrix：把矩阵写成 Markdown（如 docs/casepack_matrix.md）")
     sp_rep2.set_defaults(func=cmd_reproduce)
 
     sp_rp = sub.add_parser("rulepack", help="规则包版本化：version / diff / --archive 存档绑定")
