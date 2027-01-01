@@ -106,6 +106,27 @@ def test_sanitize_text_replaces():
     out = clp.sanitize_text(text)
     assert FAKE_USER not in out
     assert "<HOME>" in out
+    # DS r37 终审建议的补充形态：小写盘符/正斜杠、8.3 短名、长路径前缀、
+    # URL 多层编码、JSON 双反斜杠，均须在落盘脱敏阶段整段替换
+    cases = [
+        "c:" + FS + USERS + FS + FAKE_USER + FS + "x.ino",
+        "C:" + BS + USERS + BS + "ADMINI~1" + BS + "x",
+        BS * 2 + "?" + BS + _drive_path() + BS + "x",
+        "C" + "%3A" + "%5C" + USERS + "%5C" + FAKE_USER + "%5C" + "x.ino",
+        "C:" + BS * 2 + USERS + BS * 2 + FAKE_USER + BS * 2 + "x",
+    ]
+    for item in cases:
+        redacted = clp.sanitize_text(item)
+        assert FAKE_USER not in redacted and "ADMINI~1" not in redacted, item
+        assert "<HOME>" in redacted, item
+    # 环境变量自定义目录段整段替换，不能只替换变量名而残留自定义目录名
+    token = "%USER" + "PROFILE%"
+    env_out = clp.sanitize_text(token + BS + "WorkBuddy" + BS + "x.log")
+    assert "WorkBuddy" not in env_out and "%USERPROFILE%" not in env_out
+    assert "<HOME>" in env_out
+    # 标准用户目录写法在日志脱敏策略下同样被占位（比扫描守门更激进）
+    std_out = clp.sanitize_text(token + BS + "AppData" + BS + "Local")
+    assert "%USERPROFILE%" not in std_out and "<HOME>" in std_out
 
 
 def test_worktree_scan_clean_in_real_repo():

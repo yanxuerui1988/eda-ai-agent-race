@@ -133,17 +133,38 @@ def find_local_home_paths(text: str):
     return out
 
 
+def _redact_raw(text: str, replacement: str) -> str:
+    """用与扫描器同一组编译正则做整段替换（单一真源：find_local_home_paths
+    与本函数共用 _UNC/_DRIVE/_ENV_PATH/_ENV 四个正则对象）。"""
+    text = _UNC_PATH_RE.sub(replacement, text)
+    text = _DRIVE_PATH_RE.sub(replacement, text)
+    # 带自定义目录段的环境变量路径整段替换，避免只替换变量名而残留自定义目录名
+    text = _ENV_PATH_RE.sub(replacement, text)
+    # 裸环境变量名（含标准用户目录写法）按日志脱敏策略一并替换
+    text = _ENV_RE.sub(replacement, text)
+    return text
+
+
 def sanitize_text(text: str, replacement: str = "<HOME>") -> str:
-    """把可识别的本机用户目录路径替换为占位符（供编译日志落盘前调用）。"""
+    """把可识别的本机用户目录路径替换为占位符（供编译日志落盘前调用）。
+
+    先走本机 home 字面替换（覆盖当前用户的任意写法），再用扫描器同一组正则
+    替换原文；若归一化（URL/JSON 多层转义）后才暴露的形态仍有命中，则对
+    归一化文本再做一次替换并采用该结果，保证落盘日志不残留编码形态。
+    """
     if not text:
         return text
     home = os.path.expanduser("~")
     if home and home != "~":
         text = text.replace(home, replacement)
         text = text.replace(home.replace(_SINGLE_BACKSLASH, _BACKSLASH_ESCAPE), replacement)
-    text = _UNC_PATH_RE.sub(replacement, text)
-    text = _DRIVE_PATH_RE.sub(replacement, text)
-    text = _ENV_RE.sub(replacement, text)
+    text = _redact_raw(text, replacement)
+    if find_local_home_paths(text):
+        normalized = normalize(text)
+        if normalized != text:
+            redacted = _redact_raw(normalized, replacement)
+            if not find_local_home_paths(redacted):
+                text = redacted
     return text
 
 
