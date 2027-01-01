@@ -41,7 +41,7 @@ PinPilot 是一个面向嘉立创 EDA 工程的 AI Agent 工具链：读取 `lce
 - 静态规则库 **34 条**（error 19 阻断 / warn 15 提示），`docs/规则库.md` 与 `pinpilot/rules.py` 自动一致性校验。
 - MCP 自检 **10 步 / 5 个工具**（parse / generate / verify / pins / advise）；修复守门 **3/3**（确定性构造样例，非模型真实修复过程）。
 - 离线回归 **394 passed**（`PINPILOT_MOCK=1 python -m pytest tests -q`，无需 API Key、无需开发板）；材料一致性自检 **13/13**。r38/r39 在云主机 Linux Python 3.12 全新 clone 复跑 **394 passed in 15.74s / 15.85s**，r40（`8697fda`）复跑 **394 passed in 15.47s**，r41（`b11fd65`）复跑 **394 passed in 15.82s**，与 Windows 办公机 394 passed in 106.70s 结果一致，CI run#48/#49/#50/#51 SUCCESS。
-- Casepack 判定矩阵 **13 个样本**：`STATIC_ONLY_MATCH 5 / unverified 8`；范围分布 `static_only 5 / needs_board 2 / unverified 6`；原因分布 `no_code_binding 6 / failed_stage_non_static 2 / env_missing 0`。**其中 `STATIC_ONLY_MATCH 5` 指 5 个样本静态范围一致（非全链通过，不得解读为 13 个样本中 5 个通过）；`unverified 8` = `needs_board 2`（2 个待板）+ `unverified 6`（6 个未绑定代码路径，对应原因 `no_code_binding 6`）。**
+- Casepack 判定矩阵 **13 个样本**：`STATIC_ONLY_MATCH 5 / unverified 8`；范围分布 `static_only 5 / needs_board 2 / unverified 6`；原因分布 `no_code_binding 6 / failed_stage_non_static 2 / env_missing 0`。**其中 `STATIC_ONLY_MATCH 5` 指 5 个样本静态范围一致（非全链通过，不得解读为 13 个样本中 5 个通过）；`unverified 8` = `needs_board 2` + `unverified 6`：前者对应原因 `failed_stage_non_static 2`（预期失败在 compile/serial 阶段、静态不可复算，其中含需板阶段，并非「给块板就能过」），后者为 6 个未绑定代码路径（原因 `no_code_binding 6`）。**
 - GitHub Actions CI 每次 push 运行离线回归与全部静态门禁；**CI 不安装 arduino-cli、不连接开发板，CI 绿灯仅表示离线门禁通过，不代表 CI 跑过编译或硬件测试**。工作流见 `.github/workflows/ci.yml`。
 
 ### 3. 凭据与本机路径脱敏
