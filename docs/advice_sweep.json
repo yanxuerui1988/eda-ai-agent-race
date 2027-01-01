@@ -2,13 +2,16 @@
   "generated_by": "tools/advice_sweep.py",
   "metric": "建议采纳修复率（设计层建议 + 代码层最小补丁，静态，未编译未上板）",
   "source": "docs/provider_equiv.json 中 static_ok=false 的样本",
-  "scope_note": "不覆盖冻结口径「现行静态复评 11/15」；本指标单列。样本失败点在生成代码（幻觉脚/宏名当脚号/UART 脚当 IO/标记未加引号）。turned_pass 表示「按 codefix 高置信最小补丁修正后，静态复评是否 PASS」；补丁逐条带规则号、行号与 before/after，残留错误如实保留；verification_scope=static_only。",
+  "scope_note": "不覆盖冻结口径「现行静态复评 11/15」；本指标单列。样本失败点在生成代码（幻觉脚/宏名当脚号/UART 脚当 IO/标记未加引号）。turned_pass 表示「按 codefix 高置信最小补丁修正后，静态复评是否 PASS」；补丁逐条带规则号、行号与 before/after，残留错误与 manual_review 安全闸（如 SoftwareSerial 软串口脚不自动改值）如实列出；verification_scope=static_only。",
   "summary": {
     "samples": 4,
     "suggested": 1,
     "patched": 4,
-    "turned_pass": 4,
-    "blocked_reasons": {},
+    "manual_review": 1,
+    "turned_pass": 3,
+    "blocked_reasons": {
+      "manual_review_required": 1
+    },
     "matches_equiv_all": true
   },
   "samples": [
@@ -36,12 +39,14 @@
           {
             "rule": "C04",
             "line": 3,
-            "before": "#define LED_PIN GPIO21  // 从网表中选取未占用且可用的 GPIO21（IO21）",
-            "after": "#define LED_PIN 21  // 从网表中选取未占用且可用的 GPIO21（IO21）",
+            "before": "GPIO21",
+            "after": "21",
             "reason": "Arduino 脚参数必须是数字：GPIO21 → 21（内核未定义该宏）",
             "seq": 1
           }
         ],
+        "manual_review_count": 0,
+        "manual_review": [],
         "after_static_ok": true,
         "after_error_count": 0,
         "residual_errors": [],
@@ -107,28 +112,30 @@
           {
             "rule": "C05",
             "line": 7,
-            "before": "pinMode(GPIO2, OUTPUT); // 设置 GPIO2 为输出模式",
-            "after": "pinMode(2, OUTPUT); // 设置 GPIO2 为输出模式",
+            "before": "GPIO2",
+            "after": "2",
             "reason": "Arduino 脚参数必须是数字：GPIO2 → 2（内核未定义该宏）",
             "seq": 1
           },
           {
             "rule": "C05",
             "line": 8,
-            "before": "digitalWrite(GPIO2, HIGH); // 确保GPIO2为高电平，避免启动时进入下载模式",
-            "after": "digitalWrite(2, HIGH); // 确保GPIO2为高电平，避免启动时进入下载模式",
+            "before": "GPIO2",
+            "after": "2",
             "reason": "Arduino 脚参数必须是数字：GPIO2 → 2（内核未定义该宏）",
             "seq": 2
           },
           {
             "rule": "C03",
             "line": 26,
-            "before": "Serial.println(PINPilot_OK:WIFI); // 打印标记",
-            "after": "Serial.println(\"PINPilot_OK:WIFI\"); // 打印标记",
+            "before": "PINPilot_OK:WIFI",
+            "after": "\"PINPilot_OK:WIFI\"",
             "reason": "PINPilot_OK 必须写在字符串字面量里，否则编译失败",
             "seq": 3
           }
         ],
+        "manual_review_count": 0,
+        "manual_review": [],
         "after_static_ok": true,
         "after_error_count": 0,
         "residual_errors": [],
@@ -177,20 +184,22 @@
           {
             "rule": "C05",
             "line": 10,
-            "before": "pinMode(GPIO2, OUTPUT);",
-            "after": "pinMode(2, OUTPUT);",
+            "before": "GPIO2",
+            "after": "2",
             "reason": "Arduino 脚参数必须是数字：GPIO2 → 2（内核未定义该宏）",
             "seq": 1
           },
           {
             "rule": "C05",
             "line": 11,
-            "before": "digitalWrite(GPIO2, LOW);",
-            "after": "digitalWrite(2, LOW);",
+            "before": "GPIO2",
+            "after": "2",
             "reason": "Arduino 脚参数必须是数字：GPIO2 → 2（内核未定义该宏）",
             "seq": 2
           }
         ],
+        "manual_review_count": 0,
+        "manual_review": [],
         "after_static_ok": true,
         "after_error_count": 0,
         "residual_errors": [],
@@ -243,36 +252,30 @@
         ]
       },
       "code_patch": {
-        "patch_count": 3,
+        "patch_count": 1,
         "patches": [
-          {
-            "rule": "C06",
-            "line": 5,
-            "before": "const int PIN_RX = 0; // UART_RX",
-            "after": "const int PIN_RX = 3; // UART_RX",
-            "reason": "PIN_RX 错配 GPIO0：按 esp01 芯片 UART0 RX 改为 GPIO3（网表 RX 行）",
-            "seq": 1
-          },
           {
             "rule": "C08",
             "line": 18,
-            "before": "pinMode(PIN_TX, OUTPUT); // 设置 TX 引脚为输出模式",
-            "after": "// [PinPilot 自动补丁 · C08] pinMode(1) 操作了 UART0 串口脚，会让串口回读拿不到 PINPilot_OK；注释该行，如需 GPIO 请改接其他脚 | 原行：pinMode(PIN_TX, OUTPUT); // 设置 TX 引脚为输出模式",
-            "reason": "pinMode(1) 操作了 UART0 串口脚，会让串口回读拿不到 PINPilot_OK；注释该行，如需 GPIO 请改接其他脚",
-            "seq": 2
-          },
-          {
-            "rule": "C08",
-            "line": 17,
-            "before": "pinMode(PIN_RX, INPUT_PULLUP); // 设置 RX 引脚为输入模式并启用内部上拉电阻",
-            "after": "// [PinPilot 自动补丁 · C08] pinMode(3) 操作了 UART0 串口脚，会让串口回读拿不到 PINPilot_OK；注释该行，如需 GPIO 请改接其他脚 | 原行：pinMode(PIN_RX, INPUT_PULLUP); // 设置 RX 引脚为输入模式并启用内部上拉电阻",
-            "reason": "pinMode(3) 操作了 UART0 串口脚，会让串口回读拿不到 PINPilot_OK；注释该行，如需 GPIO 请改接其他脚",
-            "seq": 3
+            "before": "pinMode(PIN_TX, OUTPUT)",
+            "after": "/* [PinPilot 自动补丁 · C08] pinMode(PIN_TX, OUTPUT) 操作 UART0 串口脚，已移除该调用；如需 GPIO 请改接其他脚 */",
+            "reason": "pinMode(PIN_TX) 操作了 UART0 串口脚，会让串口回读拿不到 PINPilot_OK；仅移除该调用，同行其他语句保留",
+            "seq": 1
           }
         ],
-        "after_static_ok": true,
-        "after_error_count": 0,
-        "residual_errors": [],
+        "manual_review_count": 1,
+        "manual_review": [
+          {
+            "rule": "C06",
+            "line": 1,
+            "reason": "PIN_RX=0 被 SoftwareSerial 构造引用：软串口自定义脚，自动改值会把它挪到硬件 UART0 脚并破坏串口功能，需人工判定串口架构（保留/改接/移除 SoftwareSerial）"
+          }
+        ],
+        "after_static_ok": false,
+        "after_error_count": 1,
+        "residual_errors": [
+          "引脚 GPIO0 不在网表允许引脚 ['1', '2', '3', 'RX', 'TX'] 中（疑似幻觉）"
+        ],
         "verification_scope": "static_only"
       },
       "netlist_level": {
@@ -281,8 +284,8 @@
         "fixed_count": 0,
         "verification_scope": "static_only"
       },
-      "turned_pass": true,
-      "blocked_by": "",
+      "turned_pass": false,
+      "blocked_by": "manual_review_required",
       "note": "turned_pass 以代码层最小补丁后静态复验为准；补丁只做字面量级修正，未编译未上板，残留错误如实列出"
     }
   ]

@@ -71,13 +71,18 @@ def test_sweep_turned_pass_is_honest():
                                if x["code_patch"]["patch_count"] > 0)
     blocked = sum(1 for x in data["samples"] if x["blocked_by"])
     assert s["turned_pass"] + blocked == s["samples"]
-    allowed = {"residual_after_auto_patch", "code_level_edit_required",
-               "no_pin_level_violation"}
+    allowed = {"residual_after_auto_patch", "manual_review_required",
+               "code_level_edit_required", "no_pin_level_violation"}
+    supported = {"C03", "C04", "C05", "C06", "C08"}
     assert set(s["blocked_reasons"]) <= allowed
+    assert s["manual_review"] == sum(
+        1 for x in data["samples"] if x["code_patch"]["manual_review_count"] > 0)
     for x in data["samples"]:
         cp = x["code_patch"]
         assert cp["verification_scope"] == "static_only"
         assert cp["after_error_count"] == len(cp["residual_errors"])
+        for m in cp["manual_review"]:
+            assert m["rule"] in supported and m["reason"] and m["line"] >= 1
         if x["turned_pass"]:
             assert cp["after_static_ok"] is True
             assert cp["after_error_count"] == 0

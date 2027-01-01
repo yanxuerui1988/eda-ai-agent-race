@@ -101,6 +101,8 @@ def sweep_sample(case: str, provider: str, meta: Dict[str, Any],
     turned_pass = bool(fix["after_static_ok"])
     if turned_pass:
         blocked_by = ""
+    elif fix["manual_review_count"]:
+        blocked_by = "manual_review_required"
     elif fix["patch_count"]:
         blocked_by = "residual_after_auto_patch"
     elif advices:
@@ -127,6 +129,8 @@ def sweep_sample(case: str, provider: str, meta: Dict[str, Any],
         "code_patch": {
             "patch_count": fix["patch_count"],
             "patches": fix["patches"],
+            "manual_review_count": fix["manual_review_count"],
+            "manual_review": fix["manual_review"],
             "after_static_ok": fix["after_static_ok"],
             "after_error_count": fix["after_error_count"],
             "residual_errors": fix["residual_errors"],
@@ -158,6 +162,7 @@ def build() -> Dict[str, Any]:
 
     suggested = sum(1 for s in samples if s["advice"]["suggested_count"] > 0)
     patched = sum(1 for s in samples if s["code_patch"]["patch_count"] > 0)
+    manual = sum(1 for s in samples if s["code_patch"]["manual_review_count"] > 0)
     turned = sum(1 for s in samples if s["turned_pass"])
     reasons: Dict[str, int] = {}
     for s in samples:
@@ -172,12 +177,14 @@ def build() -> Dict[str, Any]:
             "不覆盖冻结口径「现行静态复评 11/15」；本指标单列。样本失败点在生成代码"
             "（幻觉脚/宏名当脚号/UART 脚当 IO/标记未加引号）。turned_pass 表示"
             "「按 codefix 高置信最小补丁修正后，静态复评是否 PASS」；补丁逐条带规则号、"
-            "行号与 before/after，残留错误如实保留；verification_scope=static_only。"
+            "行号与 before/after，残留错误与 manual_review 安全闸（如 SoftwareSerial "
+            "软串口脚不自动改值）如实列出；verification_scope=static_only。"
         ),
         "summary": {
             "samples": len(samples),
             "suggested": suggested,
             "patched": patched,
+            "manual_review": manual,
             "turned_pass": turned,
             "blocked_reasons": reasons,
             "matches_equiv_all": all(s["before"]["matches_equiv"] for s in samples),
