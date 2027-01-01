@@ -4,6 +4,7 @@ name: ci
 #   1) PINPILOT_MOCK=1 离线回归（3 案例 + 规则库 + 守门 + MCP + 材料一致性）
 #   2) docs/规则库.md 与 pinpilot/rules.py 是否同步
 #   3) 参赛材料一致性自检（文档数字 ↔ 证据 JSON ↔ 证据文件存在性）
+#   4) 凭据全历史扫描 + 本机路径工作树守门（历史路径只读建议，不 FAIL）
 on:
   push:
     branches: [main]
@@ -67,3 +68,7 @@ jobs:
         run: python tools/compile_advice_sweep.py --check
       - name: Secret scan (worktree + full history)
         run: python tools/check_secrets.py --history
+      - name: Local path leak guard (tracked worktree, normalized)
+        run: python tools/check_local_paths.py
+      - name: Local path history advisory (read-only report, no fail)
+        run: python tools/check_local_paths.py --history

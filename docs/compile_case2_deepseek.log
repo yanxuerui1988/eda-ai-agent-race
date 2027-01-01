@@ -1,12 +1,12 @@
 Traceback (most recent call last):
-  File "D:\Arduino\cli-data\packages\esp8266\hardware\esp8266\3.1.2/tools/elf2bin.py", line 256, in <module>
+  File "<TOOLCHAIN_DATA>\packages\esp8266\hardware\esp8266\3.1.2/tools/elf2bin.py", line 256, in <module>
     sys.exit(main())
-  File "D:\Arduino\cli-data\packages\esp8266\hardware\esp8266\3.1.2/tools/elf2bin.py", line 237, in main
+  File "<TOOLCHAIN_DATA>\packages\esp8266\hardware\esp8266\3.1.2/tools/elf2bin.py", line 237, in main
     to_addr=4096
-  File "D:\Arduino\cli-data\packages\esp8266\hardware\esp8266\3.1.2/tools/elf2bin.py", line 232, in wrapper
+  File "<TOOLCHAIN_DATA>\packages\esp8266\hardware\esp8266\3.1.2/tools/elf2bin.py", line 232, in wrapper
     write_bin(out=out, args=args, **kwargs)
-  File "D:\Arduino\cli-data\packages\esp8266\hardware\esp8266\3.1.2/tools/elf2bin.py", line 114, in write_bin
+  File "<TOOLCHAIN_DATA>\packages\esp8266\hardware\esp8266\3.1.2/tools/elf2bin.py", line 114, in write_bin
     [size, addr] = get_segment_size_addr(elf, segment, args.path)
-  File "D:\Arduino\cli-data\packages\esp8266\hardware\esp8266\3.1.2/tools/elf2bin.py", line 79, in get_segment_size_addr
+  File "<TOOLCHAIN_DATA>\packages\esp8266\hardware\esp8266\3.1.2/tools/elf2bin.py", line 79, in get_segment_size_addr
     f'Unable to find size and start point in file "{elf}" for "{segment}"'
-__main__.Elf2BinException: Unable to find size and start point in file "D:\Arduino\cli-data\packages\esp8266\hardware\esp8266\3.1.2/bootloaders/eboot/eboot.elf" for ".rodata"
+__main__.Elf2BinException: Unable to find size and start point in file "<TOOLCHAIN_DATA>\packages\esp8266\hardware\esp8266\3.1.2/bootloaders/eboot/eboot.elf" for ".rodata"

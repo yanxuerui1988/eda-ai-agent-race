@@ -1,0 +1,141 @@
+# PinPilot v1.0.0 Release Notes 草稿（未发布）
+
+> 状态：r35 发布前硬化稿（2027-01-01）。本文件是**草稿**，不代表已创建 tag 或 GitHub Release，也不代表赛事表单已更新。
+> 所有对外数字以 `docs/统一数字口径表.md` 为唯一来源；发布前必须完成文末「发布前复核与操作清单」。
+> 本文件引用的证据文件均在仓库内；`docs/` 下 JSON/LOG/HTML 证据已做本机目录脱敏。
+
+---
+
+## 一、可直接粘贴到 GitHub Release 的正文（发布前回填两个占位符）
+
+# PinPilot v1.0.0 — 嘉立创 EDA「AI 驱动硬件开发工具生态热身赛 · AI Agent 赛道」参赛候选版
+
+**仓库**：https://github.com/yanxuerui1988/eda-ai-agent-race
+**主推演示视频（抖音，96.32 秒 EDA 画板实测版）**：https://www.douyin.com/video/7723436441635720463
+**版本基线**：annotated tag `v1.0.0`，指向 main 顶部提交 `【发布前回填：短 SHA】`；CI 最新 run 结论以 Actions 页面为准（r34 基线 run#44 为 SUCCESS，r35 以发布时最新 run 为准）。
+
+PinPilot 是一个面向嘉立创 EDA 工程的 AI Agent 工具链：读取 `lceda-pro` CLI 导出的 Protel2 网表 → 按芯片手册与 34 条静态规则审计引脚冲突 → 调用大模型生成 Arduino 固件 → 按 compile / upload / serial 四阶段在真实硬件上验证 → 失败回灌修复，并提供 CLI、本地控制台与 MCP 五种工具（parse / generate / verify / pins / advise）。本 Release 同时公开全部离线回归、真实编译与上板证据，**不利数字与失败样本全部保留**。
+
+### 1. 实测证据（分口径陈述，互不替代）
+
+**静态规则复评：11/15 PASS（4 处失败）。** 2026-12-25 收紧规则后仅做静态检查、无编译无板；4 处失败为 qwen case1、zhipu case2、qwen case3、zhipu case3。早期未收紧校验器下的 15/15 仅作历史对照，不作为标题数字。详见 `docs/provider_equiv.json` 与 `docs/规则库.md`。
+
+**换模型后网表目标脚采用：3/10 组。** 有目标脚的只有 case1（1 个）与 case2（1 个），共 10 组：case2 为 3/5、case1 为 0/5；case3 走硬件 UART、无目标脚可比。该指标是离线对照，不是功能等价性结论。
+
+**原始模型产物真实编译：合计 12/15（case1 / case2 / case3 各 4/5）。** case1 唯一失败为 qwen（`'GPIO21' was not declared in this scope`）；case2、case3 沿用 2026-12-26 工具链口径。编译通过的产物停在「编译」这一档，未上板。证据：`docs/compile_case1.json`、`docs/compile_case2.json`、`docs/compile_case3.json` 与同目录 `.log`。
+
+**补丁后真实编译复核（单列指标，不覆盖 12/15）：4 样本 / compile_ok 4 / 编译错误 0 / 最终后处理抖动 0。** 对 advice_sweep 的 4 个 codefix 补丁后**临时草图**用本机 arduino-cli 1.6.1（esp32:esp32 2.0.17、esp8266:esp8266 3.1.2）真实编译：case1/qwen、case3/qwen、case3/zhipu 一次通过；**case2/zhipu 首次编译在链接完成后遇到 esp8266 core 的 elf2bin 后处理抖动（无编译器 error 诊断行，objdump 段表完整），加 `--clean` 后第 2 次通过**，重试与每次尝试均在 `attempts_log` 留痕，`retried=1`，最终 `postprocess_flake=0`。请注意：编译通过 ≠ 引脚语义正确，也 ≠ 上板通过；该复核对象是补丁后临时副本，`verification_scope=static_only`，未烧录、未串口回读。证据：`docs/compile_advice_sweep.json`。
+
+**Pin Advisor 建议采纳修复率（单列，仅静态复验）：4 样本 / 设计层候选 1 / 补丁 7 条 / 补丁后静态转 PASS 3 / 人工复核 1。** case3-zhipu 因 SoftwareSerial 与硬件 UART0 复用风险转 `manual_review`，静态 FAIL 如实保留；静态 PASS 不等于功能正确。证据：`docs/advice_sweep.json`。
+
+**上板 · Case2（ESP-12F 原模组，同一块板、同一张 `.eprj3` 导出网表）：3 PASS / 1 串口 FAIL / 1 未上板。** DeepSeek、qwen、moonshot 三家烧录后串口回读 `PINPilot_OK:WIFI`（真连上 Wi-Fi 才打印）；siliconflow 编译烧录成功但产物未调用 `Serial.begin()`，串口 300 秒 0 字节，记 FAIL（C09 烧板前预警命中）；zhipu 静态与编译均 FAIL，未上板。另有 ESP-01 模组上 DeepSeek 1 项 PASS（`PINPilot_OK:WIFI`），不与 ESP-12F 的 3 PASS 相加。证据：`docs/report_case2_hil_esp12f.json` 及 `_qwen` / `_moonshot` / `_siliconflow` 同名 JSON、`docs/report_case2_hil_esp12f_siliconflow_serial.txt`、`docs/report_case2_hil_esp01.json`。
+
+**上板 · Case3（ESP-01 模组）模型产物：5 家全部上板尝试，2 家四阶段全 PASS（仅握手标记）/ 2 家串口 FAIL / 1 家未烧录。** DeepSeek 与 siliconflow 四家阶段全 PASS，串口仅回读 `PINPilot_OK:AT`；该标记只证明上板握手，产物自己发 AT 等 OK、AT 交互语义不成立，**不算真 AT 配网成功**。moonshot、zhipu 串口 FAIL（zhipu 编译烧录 PASS，但 `pinMode(1, OUTPUT)` 后又用 SoftwareSerial 占用 UART0 TX，标记无法打印）；qwen 静态与编译 FAIL，未烧录。证据：`docs/report_case3_hil_esp01.json` 及各厂商同名 JSON。
+
+**上板 · 真 AT 配网（跑乐鑫官方 ESP-AT 1.7.5.0 固件，不是模型产物）：2 项 PASS。** ① 外部主控为本机 USB-UART，被控 ESP-01 拿到 `STAIP 192.168.1.252` 并回读 `PINPilot_OK:AT`；② 外部主控为 ESP32-Classic MCU 开发板（UART2 经 GPIO matrix：GPIO22/GPIO23），被控 ESP-12F 拿到 `STAIP 192.168.1.4` 并回读 `PINPilot_OK:AT`。**ESP32-S3 版外部主控固件与驱动已入库，但板端未复测，不在本 Release 的 PASS 声明内。** 证据：`docs/report_case3_at_real.json`、`docs/report_case3_at_real_mcu_esp32.json`。
+
+**上板 · ESP32-S3 八脚全外设与真实开源工程：PASS（限定范围）。** 小智 `bread-compact-wifi` 8 脚 / 3 外设用例 9 阶段 529.8 秒，回读 `I2C 0x3C`、麦克风 RMS、1 kHz/2 kHz 音调与 `PINPILOT_8PIN_OK`；YuzukiESP32-S3 开源工程网表四项 PASS。该 PASS 仅覆盖上电、通信与信号链通路的可观测回读，不等于显示内容正确、信噪比达标或失真度合格。证据：`docs/pinmap_xiaozhi_8pin.html`、`docs/report_yuzuki_esp32s3.html`。
+
+### 2. 工程质量门禁
+
+- 静态规则库 **34 条**（error 19 阻断 / warn 15 提示），`docs/规则库.md` 与 `pinpilot/rules.py` 自动一致性校验。
+- MCP 自检 **10 步 / 5 个工具**（parse / generate / verify / pins / advise）；修复守门 **3/3**（确定性构造样例，非模型真实修复过程）。
+- 离线回归 **394 passed**（`PINPILOT_MOCK=1 python -m pytest tests -q`，无需 API Key、无需开发板）；材料一致性自检 **13/13**。
+- Casepack 判定矩阵 **13 个样本**：`STATIC_ONLY_MATCH 5 / unverified 8`；范围分布 `static_only 5 / needs_board 2 / unverified 6`；原因分布 `no_code_binding 6 / failed_stage_non_static 2 / env_missing 0`。
+- GitHub Actions CI 每次 push 运行离线回归与全部静态门禁；**CI 不安装 arduino-cli、不连接开发板，CI 绿灯仅表示离线门禁通过，不代表 CI 跑过编译或硬件测试**。工作流见 `.github/workflows/ci.yml`。
+
+### 3. 凭据与本机路径脱敏
+
+- 旧 DeepSeek Key 涉及 9 个历史 commit：2026-12-25 已在 DeepSeek 后台删除并轮换（实测旧 Key 返回 401）；2026-12-28 用 `git filter-repo --replace-text` 重写全历史（105 个 commit，占位符 `REDACTED_OLD_DEEPSEEK_KEY`），`tools/check_secrets.py --history` 全历史扫描 PASS（白名单仅 2 行 2026-12-28 前的假 Key 测试桩，均带理由）。GitHub 侧对旧 SHA 缓存对象的 GC 不受本地控制，不声称「所有缓存均已删除」。
+- r35 新增 `tools/check_local_paths.py`：扫描前做 URL 解码（最多 4 轮）与反斜杠/斜杠转义归一（最多 4 轮），覆盖小写盘符、正反斜杠混用、UNC、`\\?\` 长路径前缀、`%USERPROFILE%` 自定义目录段、8.3 短名与 JSON 多层转义；工作树模式命中即失败，`--history` 对可达历史 blob 做只读扫描并把脱敏计数接入 CI（只报告、不 FAIL）。当前 HEAD 工作树扫描 0 命中。
+- **历史 blob 边界（主动披露）**：r35 提交前在本地可达历史实测为 1035 个 blob、269 个历史 blob 命中、640 处去重后的文本形态（同一逻辑路径在编译器诊断行、JSON 转义与原文中的重复形态已合并计数）。早期误入库的 `build_esp*/` 编译依赖文件，以及脱敏前的文档/日志，其历史 blob 中可能仍含旧本机目录字符串；这些字符串**不是凭据、不含任何 Key**。我们未对历史做第二次 filter-repo 重写，以避免再次变更全部 SHA 与已发布链接。**GitHub 自动生成的 Source code (zip/tar.gz) 基于 tag/HEAD 树，不包含历史 blob。** 发布前将以 v1.0.0 tag 的全新 clone 复跑 `python tools/check_local_paths.py --history` 复核，若数字变化以复核值为准并回填本说明。
+- r35 另将 9 个证据文件（编译日志与 HTML 报告）中的 22 处本机工具链/采集目录路径泛化为占位符；代码中的标准系统目录候选路径与双机操作手册中的工具链安装位置（均不含用户名）保留。
+- 凭据只读审计在 r35 本机工作树扫描 226 个文件命中 0 条（含本机未跟踪内部稿；公开仓跟踪文件与全历史以 `check_secrets.py --history` 为准）。
+
+### 4. 第三方材料与许可
+
+随仓第三方/外部来源材料、仅本机验证不随仓分发的工具链（arduino-cli GPL-3.0、ESP32/ESP8266 核心 LGPL-2.1、Adafruit NeoPixel BSD-3-Clause、乐鑫 ESP-AT 固件等）、商标与界面归属，统一见 `THIRD_PARTY_NOTICES.md`。其中 YuzukiESP32-S3 网表夹具来自立创开源硬件平台 CERN Open Hardware Licence 工程的网页导出网表文本，小智板级引脚事实来自 MIT 许可的 `78/xiaozhi-esp32`，均仅作测试夹具。
+
+### 5. 我们不做的声明（发布口径红线）
+
+- 不声称「功能正确 / 可交付 / 跨机完全可复现」；跨机复现需要同版本工具链与同实物板。
+- 不声称模型产物实现了真 AT 配网：Case3 模型产物仅回读握手标记；真 AT 配网 2 项 PASS 跑的是乐鑫官方 AT 固件。
+- 不声称 ESP32-S3 AT 外部主控已实跑（固件已入库、板端未复测）。
+- 不写「稳定通过 / 一次通过 / 无任何失败」：case2/zhipu 编译有一次 elf2bin 后处理抖动后 clean 通过；上板存在 1 个串口 FAIL 与 1 个未上板；Case3 存在 2 个串口 FAIL 与 1 个未烧录。
+- 不声称「已获奖 / 审核通过」：作品与 50 元 PCB 券分享凭证在提交时均为「审核中」，最终状态以赛事平台为准。
+- CI 绿灯仅代表离线门禁通过，不代表 CI 运行过 arduino-cli 编译或硬件测试。
+
+### 6. 复现方式
+
+离线回归（无需 Key、无需板子）：
+
+```
+set PINPILOT_MOCK=1
+python -m pytest tests -q
+python tools/check_materials.py
+python tools/check_local_paths.py
+python tools/check_secrets.py --history
+```
+
+真实编译与上板复现需要自备 arduino-cli 1.6.1、esp32:esp32 2.0.17 / esp8266:esp8266 3.1.2 核心、对应开发板与串口驱动，步骤见 `docs/环境就绪清单.md` 与 `docs/真机实测记录.md`。
+
+### 7. Release 资产说明
+
+- GitHub 自动生成的 Source code (zip) / Source code (tar.gz)：基于 v1.0.0 tag 对应的 HEAD 树，不含历史 blob。
+- 可选「脱敏证据包」：仅打包 `docs/` 下脱敏后的 JSON/MD/TXT 证据、`THIRD_PARTY_NOTICES.md`、`README.md`、`requirements.txt` 与两个扫描器/测试文件；**不含** `runs/` 全量存档、演示视频、旧日志、`.git` 与未跟踪内部稿。是否上传由项目主在发布时决定。
+
+---
+
+## 二、发布前复核与操作清单（不粘贴到 Release）
+
+### 发布前复核（主控执行）
+
+1. r35 推送后 GitHub Actions 最新 run 为 SUCCESS（在云主机 vm 抓 Actions HTML 内嵌 JSON 复核，匿名 API 可能限流）。
+2. 云主机全新 clone 公开仓并 `git checkout v1.0.0`（tag 创建后），复跑：
+   - `PINPILOT_MOCK=1 python -m pytest tests -q`（应为 394 passed，以实际为准）；
+   - `python tools/check_materials.py`（13/13）；
+   - `python tools/check_local_paths.py`（工作树 0 命中）；
+   - `python tools/check_local_paths.py --history`（回填第 3 节占位符：blob 总数 / 命中 blob / 命中条数）；
+   - `python tools/check_secrets.py --history`（PASS）。
+3. 核对 `docs/统一数字口径表.md` 与 Release 正文每个数字一致；确认 Case3 表述为「5 家尝试：2 家仅握手全 PASS / 2 家串口 FAIL / 1 家未烧录；官方 AT 真配网 2 项 PASS」，不得使用 DS 草稿中与冻结口径不一致的「模型产物仅 DeepSeek 到上板握手」写法。
+4. 确认 GitHub 仓库为 Public；确认 Release 正文不含本机用户名、完整本机路径、任何 Key。
+
+### 发布顺序（DeepSeek 第三十四轮终审建议，主控把关）
+
+1. 先在 main 顶部提交上创建 **annotated tag**：`git tag -a v1.0.0 <main-sha> -m "PinPilot v1.0.0"`，`git push origin v1.0.0`（不要用 lightweight tag；tag 指向与 main 一致的提交）。
+2. GitHub Releases → Draft a new release → 选择 `v1.0.0` → 粘贴第一部分正文并回填两个占位符 → **先 Save draft 人工通读，再 Publish release**（是否直接发布由项目主决定）。资产使用自动 Source code；可选上传脱敏证据 zip（打包清单见下）。
+3. Release 发布后**同日 1 小时内**更新赛事作品三栏并重新提交审核：
+   - 仓库链接：`https://github.com/yanxuerui1988/eda-ai-agent-race`（不变，可在简述中引用 `v1.0.0` 与 main 短 SHA）；
+   - 视频：抖音主推链接 `https://www.douyin.com/video/7723436441635720463`（不用被驳回的 116 秒传播版）；
+   - 简述：与 `docs/表单字段彩排清单.md` 一致，统一话题 `#嘉立创EDA AI生态热身赛`，数字只引用 `docs/统一数字口径表.md`；
+   - 提交后立即截图归档（提交成功页、审核中状态、Release 页、tag 页）。
+4. 50 元 PCB 券分享凭证（抖音图文 `https://www.douyin.com/note/7723479567565999411`）与活动页审核状态由项目主人工复核；快手/B站无需补发。
+5. 发布完成后把 Release URL、tag SHA、赛事重新提交时间回灌 WorkBuddy 与 DeepSeek，并在 `docs/提交材料清单.md` 追加第三十六轮（发布）记录。
+
+### 可选脱敏证据包打包清单（仅这些，不含 runs/ 全量、视频、旧日志、.git）
+
+- `README.md`、`THIRD_PARTY_NOTICES.md`、`requirements.txt`
+- `docs/统一数字口径表.md`、`docs/提交材料清单.md`、`docs/表单字段彩排清单.md`、`docs/模型实测记录.md`、`docs/真机实测记录.md`、`docs/环境就绪清单.md`、`docs/规则库.md`
+- `docs/advice_sweep.json`、`docs/compile_advice_sweep.json`、`docs/provider_equiv.json`、`docs/provider_bench.json`、`docs/compile_case1.json`、`docs/compile_case2.json`、`docs/compile_case3.json`
+- `docs/report_case2_hil_esp12f.json`、`docs/report_case2_hil_esp12f_qwen.json`、`docs/report_case2_hil_esp12f_moonshot.json`、`docs/report_case2_hil_esp12f_siliconflow.json`、`docs/report_case2_hil_esp01.json`
+- `docs/report_case3_hil_esp01.json`（DeepSeek）、`docs/report_case3_hil_esp01_siliconflow.json`、`docs/report_case3_hil_esp01_moonshot.json`、`docs/report_case3_hil_esp01_zhipu.json`、`docs/report_case3_hil_esp01_qwen.json`
+- `docs/report_case3_at_real.json`、`docs/report_case3_at_real_mcu_esp32.json`
+- `docs/mcp_smoke.txt`、`docs/guard_evidence.txt`
+- `tools/check_local_paths.py`、`tools/check_secrets.py`、`tools/check_materials.py`
+- `tests/test_local_paths.py`、`tests/test_no_local_paths.py`
+
+> 打包前对整个 zip 再跑一次 `python tools/check_local_paths.py --root <解压目录>` 与 `python tools/check_secrets.py --history`（解压目录无 .git 时 secret 历史扫描会跳过，需在仓库内先扫）。
+
+---
+
+## 三、DeepSeek 第三十四轮终审 r35 清单落实对照
+
+| DS 建议 | 落实情况 |
+|---|---|
+| 路径扫描归一化（小写盘符/正反斜杠/UNC/长路径前缀/`~`/`%USERPROFILE%`/8.3 短名） | `tools/check_local_paths.py` 已实现：原文 + 归一化双扫，覆盖 drive/unc/env 三类；`~` 裸波浪号为可移植写法不单独告警，其展开后的真实用户目录由 drive 规则覆盖；`%USERPROFILE%` 仅在带非标准自定义目录段时告警，`AppData` 等标准目录放行 |
+| JSON 多层转义与 URL 编码（最多 4 轮） | `normalize()` 最多 4 轮 URL 解码 + 反斜杠/斜杠转义归一；测试含 4 层转义与双层 URL 编码用例 |
+| 二进制/压缩包不递归解压，Release notes 写明扫描范围 | 工作树模式按文本读取（UTF-8 解码失败跳过），不递归解压压缩包；本草稿第 3 节与 `THIRD_PARTY_NOTICES.md` 已写明范围 |
+| 历史 blob 只读扫描、只报计数不 FAIL、主动披露 | `--history` 枚举可达对象 blob（新鲜 clone 可复现），退出码恒 0；CI 增加只读 advisory 步骤；第 3 节披露历史 blob 边界与「不二次重写」理由 |
+| Release notes 措辞红线（4/4 带重试与未上板声明；advice 带 manual_review；11/15 与旧 15/15 区分；3/10 主动写；禁用词清单） | 第一部分第 1、2、5 节逐条落实；Case3 已按冻结口径修正 DS 草稿中的表述偏差 |
+| 发布顺序：annotated tag → Release → 同日更新赛事三栏 | 第二部分操作清单按此顺序，tag 与 Release 发布动作待项目主确认后执行 |
+| 新增 `THIRD_PARTY_NOTICES.md`（Yuzuki CERN OHL、小智 MIT、工具链不随仓、商标、夹具修改声明） | 已创建；Yuzuki 协议经立创开源平台页面复核为 CERN Open Hardware Licence（具体版本以平台工程页为准） |

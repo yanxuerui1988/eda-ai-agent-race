@@ -101,11 +101,11 @@
       
       
       <details class="log"><summary>原始输出</summary><pre>[92mUsed library[0m      [92mVersion[0m [90mPath[0m
-[93mESP8266WiFi[0m       1.0     [90mD:\mixly2.0\arduino-cli\Arduino15\packages\esp8266\hardware\esp8266\3.1.1\libraries\ESP8266WiFi[0m
+[93mESP8266WiFi[0m       1.0     [90m<ARDUINO_CLI_DIR>\Arduino15\packages\esp8266\hardware\esp8266\3.1.1\libraries\ESP8266WiFi[0m
 [93mAdafruit NeoPixel[0m 1.8.0   [90m<HOME>\WorkBuddy\esp32-pinpilot\.arduino_user\libraries\Adafruit_NeoPixel[0m
 
 [92mUsed platform[0m   [92mVersion[0m [90mPath[0m
-[93mesp8266:esp8266[0m 3.1.1   [90mD:\mixly2.0\arduino-cli\Arduino15\packages\esp8266\hardware\esp8266\3.1.1[0m</pre></details>
+[93mesp8266:esp8266[0m 3.1.1   [90m<ARDUINO_CLI_DIR>\Arduino15\packages\esp8266\hardware\esp8266\3.1.1[0m</pre></details>
     </div>
     
     <div class="stage pass">
@@ -182,7 +182,7 @@ New upload port: COM4 (serial)</pre></details>
   <div class="panel"><h3>阻断项（1）</h3><ul class="blockers"><li>串口无任何固件输出（产物未调用 Serial.begin()，UART0 未初始化）：115200 监听 300s 0 字节；复位后 74880 ROM 日志 boot mode:(3,6)=正常 Flash 启动，证明固件已烧起；115200/74880/9600/230400 均无可读固件输出 → PINPilot_OK:WIFI 不可回读</li></ul></div>
   <div class="panel">
     <h3>本次执行信息</h3>
-    <table><tr><th>芯片</th><td>esp8266</td></tr><tr><th>网表来源</th><td>真实 .eprj3 导出 → case2_esp8266_eprj3.json</td></tr><tr><th>代码文件</th><td>generated_case2_siliconflow.ino · ESP-12F 原模组(4MB, MAC 50:02:91:7b:8f:99)</td></tr><tr><th>占用引脚</th><td>GPIO0, GPIO2, GPIO15</td></tr><tr><th>arduino-cli</th><td>esp8266:esp8266 3.1.1（D:\mixly2.0\arduino-cli）</td></tr><tr><th>串口</th><td>COM4 @ 115200（ESP PROG V1.0 CH340）</td></tr><tr><th>生成时间</th><td>2026-12-26 00:37:53</td></tr></table>
+    <table><tr><th>芯片</th><td>esp8266</td></tr><tr><th>网表来源</th><td>真实 .eprj3 导出 → case2_esp8266_eprj3.json</td></tr><tr><th>代码文件</th><td>generated_case2_siliconflow.ino · ESP-12F 原模组(4MB, MAC 50:02:91:7b:8f:99)</td></tr><tr><th>占用引脚</th><td>GPIO0, GPIO2, GPIO15</td></tr><tr><th>arduino-cli</th><td>esp8266:esp8266 3.1.1（<ARDUINO_CLI_DIR>）</td></tr><tr><th>串口</th><td>COM4 @ 115200（ESP PROG V1.0 CH340）</td></tr><tr><th>生成时间</th><td>2026-12-26 00:37:53</td></tr></table>
   </div>
 </div>
 

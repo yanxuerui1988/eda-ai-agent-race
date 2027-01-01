@@ -81,6 +81,11 @@ def _arduino_version(runner=subprocess.run) -> str:
         return "unavailable: %s" % type(exc).__name__
 
 
+try:  # 与 tools/check_local_paths.py 共用归一化/脱敏实现（r35 DS 终审建议）
+    from check_local_paths import sanitize_text as _shared_sanitize_paths
+except Exception:  # pragma: no cover - 极端打包环境兜底
+    _shared_sanitize_paths = None
+
 _USER_HOME_RE = re.compile(r"[A-Za-z]:[\\/]+Users[\\/]+[^\\/\"\s)]+")
 
 
@@ -88,6 +93,8 @@ def _sanitize_paths(text: str) -> str:
     """把本机用户目录路径替换为 <HOME>，避免公开证据泄露用户名/机器目录。"""
     if not text:
         return text
+    if _shared_sanitize_paths is not None:
+        return _shared_sanitize_paths(text)
     home = os.path.expanduser("~")
     text = text.replace(home, "<HOME>")
     text = text.replace(home.replace("\\", "\\\\"), "<HOME>")  # JSON 转义形态
