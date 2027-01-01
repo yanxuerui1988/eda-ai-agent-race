@@ -63,16 +63,40 @@ def test_sweep_advice_is_structurally_usable():
 
 
 def test_sweep_turned_pass_is_honest():
-    """turned_pass 只能来自真跑通的静态复评；0 也如实记并给出归因。"""
+    """turned_pass 只能来自补丁后真跑通的静态复评；失败也要如实归因。"""
     data = _sweep()
     s = data["summary"]
     assert s["turned_pass"] == sum(1 for x in data["samples"] if x["turned_pass"])
+    assert s["patched"] == sum(1 for x in data["samples"]
+                               if x["code_patch"]["patch_count"] > 0)
     blocked = sum(1 for x in data["samples"] if x["blocked_by"])
     assert s["turned_pass"] + blocked == s["samples"]
+    allowed = {"residual_after_auto_patch", "code_level_edit_required",
+               "no_pin_level_violation"}
+    assert set(s["blocked_reasons"]) <= allowed
     for x in data["samples"]:
+        cp = x["code_patch"]
+        assert cp["verification_scope"] == "static_only"
+        assert cp["after_error_count"] == len(cp["residual_errors"])
         if x["turned_pass"]:
-            assert x["before"]["static_ok"] is False or True  # 转 PASS 必须有 before 记录
-    assert set(s["blocked_reasons"]) <= {"code_level_edit_required", "no_pin_level_violation"}
+            assert cp["after_static_ok"] is True
+            assert cp["after_error_count"] == 0
+            assert cp["patch_count"] > 0
+            assert x["blocked_by"] == ""
+        else:
+            assert cp["after_static_ok"] is False
+            assert x["blocked_by"] in allowed
+
+
+def test_sweep_patches_are_auditable():
+    """每条补丁必须带规则号、行号与 before/after，且规则号在支持集合内。"""
+    supported = {"C03", "C04", "C05", "C06", "C08"}
+    for x in _sweep()["samples"]:
+        for p in x["code_patch"]["patches"]:
+            assert p["rule"] in supported
+            assert isinstance(p["line"], int) and p["line"] >= 1
+            assert p["before"] and p["after"] and p["reason"]
+            assert p["before"] != p["after"]
 
 
 def test_sweep_netlist_level_reports_static_scope():

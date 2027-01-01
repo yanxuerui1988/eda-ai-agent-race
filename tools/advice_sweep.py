@@ -7,9 +7,11 @@
     「静态校验 → 建议 → 修正 → 复验」，把 before/after 落盘成 ``docs/advice_sweep.json``。
 
 口径边界（不得夸大）：
-    * 这些样本的失败点在**生成代码**（幻觉脚、宏名当脚号、UART 脚被当 IO），
-      网表本身没有引脚冲突。因此「修正」只在**设计层**有意义：Advisor 给出该用哪只脚，
-      代码改写不在本脚本范围内 —— ``turned_pass`` 若为 0，如实记 0 并归因。
+    * 样本失败点在**生成代码**（幻觉脚、宏名当脚号、UART 脚被当 IO）。本脚本做两层：
+      ① 设计层 Advisor 给候选脚与排除理由；② 代码层 codefix 对 C03/C04/C05/C06/C08
+      五类高置信问题出可审计最小补丁并重新静态复验。
+    * ``turned_pass`` 以**代码补丁后静态复验**为准；补丁未覆盖的残留错误如实保留，
+      不做语义重写、不预填数字。
     * ``verification_scope = static_only``：未编译、未上板，不得作为可交付结论。
     * 不覆盖冻结口径「现行静态复评 11/15」；本指标单列。
 
@@ -32,7 +34,7 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 if ROOT not in sys.path:
     sys.path.insert(0, ROOT)
 
-from pinpilot import advisor                     # noqa: E402
+from pinpilot import advisor, codefix              # noqa: E402
 from pinpilot.eda_bridge import EDABridge        # noqa: E402
 from pinpilot.netlist_parser import NetlistParser  # noqa: E402
 from pinpilot.verifier import Verifier           # noqa: E402
@@ -92,7 +94,19 @@ def sweep_sample(case: str, provider: str, meta: Dict[str, Any],
 
     # 网表层：确认该 case 的网表本身是否干净（决定「代码改不改得动」的归因）
     net = advisor.verify_advice(meta["netlist"], chip)
-    turned_pass = bool(static.ok)
+
+    # 代码层：对 C03/C04/C05/C06/C08 出高置信最小补丁并立即静态复验
+    fix = codefix.fix_code(code, meta["parsed"], hits=static.violations)
+
+    turned_pass = bool(fix["after_static_ok"])
+    if turned_pass:
+        blocked_by = ""
+    elif fix["patch_count"]:
+        blocked_by = "residual_after_auto_patch"
+    elif advices:
+        blocked_by = "code_level_edit_required"
+    else:
+        blocked_by = "no_pin_level_violation"
     return {
         "case": case,
         "provider": provider,
@@ -110,6 +124,14 @@ def sweep_sample(case: str, provider: str, meta: Dict[str, Any],
             "suggested_count": adv["suggested_count"],
             "advices": advices,
         },
+        "code_patch": {
+            "patch_count": fix["patch_count"],
+            "patches": fix["patches"],
+            "after_static_ok": fix["after_static_ok"],
+            "after_error_count": fix["after_error_count"],
+            "residual_errors": fix["residual_errors"],
+            "verification_scope": fix["verification_scope"],
+        },
         "netlist_level": {
             "before_violations": net["before"]["violation_count"],
             "after_violations": net["after"]["violation_count"],
@@ -117,9 +139,9 @@ def sweep_sample(case: str, provider: str, meta: Dict[str, Any],
             "verification_scope": net["verification_scope"],
         },
         "turned_pass": turned_pass,
-        "blocked_by": ("" if turned_pass else
-                       ("code_level_edit_required" if advices else "no_pin_level_violation")),
-        "note": "turned_pass 指的是代码静态复评是否转 PASS；本脚本只做设计层建议，不改代码",
+        "blocked_by": blocked_by,
+        "note": "turned_pass 以代码层最小补丁后静态复验为准；补丁只做字面量级修正，"
+                "未编译未上板，残留错误如实列出",
     }
 
 
@@ -135,6 +157,7 @@ def build() -> Dict[str, Any]:
                                         rec.get("static_errors") or []))
 
     suggested = sum(1 for s in samples if s["advice"]["suggested_count"] > 0)
+    patched = sum(1 for s in samples if s["code_patch"]["patch_count"] > 0)
     turned = sum(1 for s in samples if s["turned_pass"])
     reasons: Dict[str, int] = {}
     for s in samples:
@@ -143,16 +166,18 @@ def build() -> Dict[str, Any]:
 
     return {
         "generated_by": "tools/advice_sweep.py",
-        "metric": "Advisor 建议采纳修复率（静态，未编译未上板）",
+        "metric": "建议采纳修复率（设计层建议 + 代码层最小补丁，静态，未编译未上板）",
         "source": "docs/provider_equiv.json 中 static_ok=false 的样本",
         "scope_note": (
             "不覆盖冻结口径「现行静态复评 11/15」；本指标单列。样本失败点在生成代码"
-            "（幻觉脚/宏名当脚号/UART 脚当 IO），网表本身无引脚冲突，故 turned_pass 表示"
-            "「代码静态复评是否已 PASS」；设计层建议由 advisor.advise 给出。"
+            "（幻觉脚/宏名当脚号/UART 脚当 IO/标记未加引号）。turned_pass 表示"
+            "「按 codefix 高置信最小补丁修正后，静态复评是否 PASS」；补丁逐条带规则号、"
+            "行号与 before/after，残留错误如实保留；verification_scope=static_only。"
         ),
         "summary": {
             "samples": len(samples),
             "suggested": suggested,
+            "patched": patched,
             "turned_pass": turned,
             "blocked_reasons": reasons,
             "matches_equiv_all": all(s["before"]["matches_equiv"] for s in samples),
