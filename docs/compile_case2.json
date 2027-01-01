@@ -41,7 +41,7 @@
       "env_oom_retry": false,
       "flash_bytes": null,
       "ram_bytes": null,
-      "first_error": "C:\\Users\\Administrator\\AppData\\Local\\Temp\\pinpilot_case2_tyhpmmnb\\case_zhipu\\case_zhipu.ino:7:11: error: 'GPIO2' was not declared in this scope",
+      "first_error": "<HOME>\\AppData\\Local\\Temp\\pinpilot_case2_tyhpmmnb\\case_zhipu\\case_zhipu.ino:7:11: error: 'GPIO2' was not declared in this scope",
       "log": "compile_case2_zhipu.log"
     },
     "siliconflow": {

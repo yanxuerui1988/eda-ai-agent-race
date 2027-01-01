@@ -8,7 +8,7 @@ from PIL import Image, ImageDraw, ImageFont
 
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 OUT = os.path.join(ROOT, 'docs')
-REC = os.environ.get('EDA_REC', r'C:\Users\Administrator\WorkBuddy\pinpilot_board_demo\rec_replay')
+REC = os.environ.get('EDA_REC', os.path.join(os.path.expanduser('~'), 'WorkBuddy', 'pinpilot_board_demo', 'rec_replay'))
 SRC = os.path.join(REC, 'f01332_342.972.jpg')
 
 BG = (11, 14, 20)

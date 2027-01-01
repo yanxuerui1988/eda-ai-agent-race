@@ -23,7 +23,7 @@
       "ok": true,
       "skipped": false,
       "errors": [],
-      "log": "\n\u001b[92mUsed library\u001b[0m      \u001b[92mVersion\u001b[0m \u001b[90mPath\u001b[0m\n\u001b[93mEspSoftwareSerial\u001b[0m 7.0.0   \u001b[90mD:\\mixly2.0\\arduino-cli\\Arduino15\\packages\\esp8266\\hardware\\esp8266\\3.1.1\\libraries\\SoftwareSerial\u001b[0m\n\u001b[93mAdafruit NeoPixel\u001b[0m 1.8.0   \u001b[90mC:\\Users\\Administrator\\WorkBuddy\\esp32-pinpilot\\.arduino_user\\libraries\\Adafruit_NeoPixel\u001b[0m\n\n\u001b[92mUsed platform\u001b[0m   \u001b[92mVersion\u001b[0m \u001b[90mPath\u001b[0m\n\u001b[93mesp8266:esp8266\u001b[0m 3.1.1   \u001b[90mD:\\mixly2.0\\arduino-cli\\Arduino15\\packages\\esp8266\\hardware\\esp8266\\3.1.1\u001b[0m\n",
+      "log": "\n\u001b[92mUsed library\u001b[0m      \u001b[92mVersion\u001b[0m \u001b[90mPath\u001b[0m\n\u001b[93mEspSoftwareSerial\u001b[0m 7.0.0   \u001b[90mD:\\mixly2.0\\arduino-cli\\Arduino15\\packages\\esp8266\\hardware\\esp8266\\3.1.1\\libraries\\SoftwareSerial\u001b[0m\n\u001b[93mAdafruit NeoPixel\u001b[0m 1.8.0   \u001b[90m<HOME>\\WorkBuddy\\esp32-pinpilot\\.arduino_user\\libraries\\Adafruit_NeoPixel\u001b[0m\n\n\u001b[92mUsed platform\u001b[0m   \u001b[92mVersion\u001b[0m \u001b[90mPath\u001b[0m\n\u001b[93mesp8266:esp8266\u001b[0m 3.1.1   \u001b[90mD:\\mixly2.0\\arduino-cli\\Arduino15\\packages\\esp8266\\hardware\\esp8266\\3.1.1\u001b[0m\n",
       "duration": 68.866,
       "warnings": []
     },

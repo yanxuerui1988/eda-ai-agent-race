@@ -7,7 +7,7 @@
   2. 三张卡片（gen_cards_eda.py）与九段配音（gen_voice_eda.py）。
 
 录制时间轴（秒，录屏起点 10:20:07）由 replay_log.txt 换算，见下方 T_* 常量。
-录屏帧目录默认 C:\\Users\\Administrator\\WorkBuddy\\pinpilot_board_demo\\rec_replay，
+录屏帧目录默认 <本机用户目录>/WorkBuddy/pinpilot_board_demo/rec_replay，
 可用环境变量 EDA_REC 覆盖。
 """
 import json
@@ -24,7 +24,7 @@ ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)
 VD = os.path.join(ROOT, '.tmp_video')
 CD = os.path.join(VD, 'cards')
 ED = os.path.join(VD, 'eda')
-REC = os.environ.get('EDA_REC', r'C:\Users\Administrator\WorkBuddy\pinpilot_board_demo\rec_replay')
+REC = os.environ.get('EDA_REC', os.path.join(os.path.expanduser('~'), 'WorkBuddy', 'pinpilot_board_demo', 'rec_replay'))
 FF = imageio_ffmpeg.get_ffmpeg_exe()
 OUT_NAME = 'demo_pinpilot_eda.mp4'
 

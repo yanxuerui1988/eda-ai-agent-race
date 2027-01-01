@@ -27,6 +27,7 @@ import hashlib
 import io
 import json
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -78,6 +79,19 @@ def _arduino_version(runner=subprocess.run) -> str:
         return (proc.stdout or proc.stderr or "").strip().splitlines()[0][:80]
     except Exception as exc:  # pragma: no cover - 环境缺失分支
         return "unavailable: %s" % type(exc).__name__
+
+
+_USER_HOME_RE = re.compile(r"[A-Za-z]:[\\/]+Users[\\/]+[^\\/\"\s)]+")
+
+
+def _sanitize_paths(text: str) -> str:
+    """把本机用户目录路径替换为 <HOME>，避免公开证据泄露用户名/机器目录。"""
+    if not text:
+        return text
+    home = os.path.expanduser("~")
+    text = text.replace(home, "<HOME>")
+    text = text.replace(home.replace("\\", "\\\\"), "<HOME>")  # JSON 转义形态
+    return _USER_HOME_RE.sub("<HOME>", text)
 
 
 def _is_postprocess_flake(tail: str) -> bool:
@@ -165,7 +179,8 @@ def attach_compile(rec: Dict[str, Any], code: str, stage_root: str,
             proc = runner(cmd, capture_output=True, text=True,
                           timeout=timeout_s, encoding="utf-8", errors="replace")
             dur = round(__import__("time").monotonic() - t0, 1)
-            last_tail = ((proc.stdout or "") + "\n" + (proc.stderr or ""))[-6000:]
+            last_tail = _sanitize_paths(
+                ((proc.stdout or "") + "\n" + (proc.stderr or ""))[-6000:])
             last_rc = proc.returncode
             flake = _is_postprocess_flake(last_tail)
             attempts_log.append({"attempt": attempts, "clean": clean, "returncode": last_rc,
@@ -182,10 +197,10 @@ def attach_compile(rec: Dict[str, Any], code: str, stage_root: str,
         duration = round(__import__("time").monotonic() - started, 1)
         tail = ((exc.stdout or "") if isinstance(exc.stdout, str) else "") + \
                ((exc.stderr or "") if isinstance(exc.stderr, str) else "")
+        tail = _sanitize_paths(tail or ("编译超时 %ss" % timeout_s))
         rec.update(compile_ok=False, returncode=None, duration_s=duration, attempts=attempts,
                    fail_reason="timeout", retry_reasons=retry_reasons, error_lines=[],
-                   attempts_log=attempts_log,
-                   error_tail=(tail or "编译超时 %ss" % timeout_s)[-4000:])
+                   attempts_log=attempts_log, error_tail=tail[-4000:])
         return
     except FileNotFoundError as exc:
         rec.update(compile_ok=False, returncode=None, duration_s=0.0, attempts=0,

@@ -1,7 +1,8 @@
-import json, pathlib, subprocess, sys, time, shutil
+import json, os, pathlib, subprocess, sys, time, shutil
 
-D = pathlib.Path(r'C:\Users\Administrator\WorkBuddy\pinpilot_board_demo')
-CLI = r'D:\Program Files\lceda-pro\lceda-pro.exe'
+D = pathlib.Path(os.environ.get('PINPILOT_DEMO_DIR',
+                                str(pathlib.Path.home() / 'WorkBuddy' / 'pinpilot_board_demo')))
+CLI = os.environ.get('LCEDA_PRO_CLI', r'D:\Program Files\lceda-pro\lceda-pro.exe')
 SID = (D / 'session.txt').read_text().strip()
 OUT = D / 'rec_replay'
 STOP = D / 'stop_replay.flag'

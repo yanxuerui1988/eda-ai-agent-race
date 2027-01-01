@@ -26,7 +26,7 @@
       "env_oom_retry": false,
       "flash_bytes": null,
       "ram_bytes": null,
-      "first_error": "C:\\Users\\Administrator\\AppData\\Local\\Temp\\pinpilot_case3_kzwqtr0e\\case_qwen\\case_qwen.ino:10:11: error: 'GPIO2' was not declared in this scope",
+      "first_error": "<HOME>\\AppData\\Local\\Temp\\pinpilot_case3_kzwqtr0e\\case_qwen\\case_qwen.ino:10:11: error: 'GPIO2' was not declared in this scope",
       "log": "compile_case3_qwen.log"
     },
     "zhipu": {

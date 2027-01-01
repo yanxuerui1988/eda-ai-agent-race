@@ -94,7 +94,7 @@
     },
     "case2_hil_esp12f_siliconflow": {
       "source": "docs/report_case2_hil_esp12f_siliconflow.json",
-      "source_sha256": "e7762c30271688009f03ddd4b2f302fe0f4dac3f892f1799cfe1d91eb48dcfc3",
+      "source_sha256": "46750dd87a6b034305cf00af9f9a1b49621cfcdf9aa31fec820da5d8896680db",
       "kind": "hil_report",
       "chip": "esp8266",
       "provider": "siliconflow",
@@ -179,7 +179,7 @@
     },
     "case3_hil_esp01_qwen": {
       "source": "docs/report_case3_hil_esp01_qwen.json",
-      "source_sha256": "d6de1966cec7f4d2d2ef7dc2dea2486b0ce611c8dfd0d48fa1f6d2843bffda51",
+      "source_sha256": "4c48bccb4afa279e6c7a7541458017a450cc76b220facb389bcbf6d716189a3b",
       "kind": "hil_report",
       "chip": "esp01",
       "provider": "qwen",
@@ -197,7 +197,7 @@
     },
     "case3_hil_esp01_siliconflow": {
       "source": "docs/report_case3_hil_esp01_siliconflow.json",
-      "source_sha256": "f451ac8671f162c1ac225f8eb2c11c4691426ae2bfba920be4be889e6c3054e9",
+      "source_sha256": "e98458c8293ecf3672fb2c1885262b4d1913e3c057f1f17ae14ce3647e478cbf",
       "kind": "hil_report",
       "chip": "esp01",
       "provider": "siliconflow",
@@ -216,7 +216,7 @@
     },
     "case3_hil_esp01_zhipu": {
       "source": "docs/report_case3_hil_esp01_zhipu.json",
-      "source_sha256": "e27f52a90c727a2cede2e19c1beed3ddadd466fdaca5648a8dd77c1dcb8a3129",
+      "source_sha256": "97c52d77edc60427fb89face2a5a35058d9086d029a95ae28be4bab71a9b9b3d",
       "kind": "hil_report",
       "chip": "esp01",
       "provider": "zhipu",

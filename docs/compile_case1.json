@@ -24,7 +24,7 @@
       "env_oom_retry": false,
       "flash_bytes": null,
       "ram_bytes": null,
-      "first_error": "C:\\Users\\Administrator\\AppData\\Local\\Temp\\pinpilot_case1_4lkdw09k\\case_qwen\\case_qwen.ino:3:17: error: 'GPIO21' was not declared in this scope",
+      "first_error": "<HOME>\\AppData\\Local\\Temp\\pinpilot_case1_4lkdw09k\\case_qwen\\case_qwen.ino:3:17: error: 'GPIO21' was not declared in this scope",
       "log": "compile_case1_qwen.log"
     },
     "zhipu": {
