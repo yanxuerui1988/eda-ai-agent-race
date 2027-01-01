@@ -2,6 +2,9 @@
 """公开仓脱敏守门：跟踪文本文件不得残留本机用户目录路径（DS 发布前清单）。
 
 路径字面量在运行时拼接，避免本测试文件自身被扫描命中。
+注意：本文件被 git 跟踪后会被 test_no_windows_user_home_leak 扫描，
+因此所有完整路径形态（含正斜杠形态）都必须经 _forbidden_needles() 运行时拼接；
+test_guard_file_self_clean 再从文件系统直接扫描本文件，保证未 git add 时也能本地拦截。
 """
 from __future__ import annotations
 
@@ -11,6 +14,17 @@ import sys
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
+
+
+def _forbidden_needles():
+    """运行时拼接，避免在源码中留下完整路径字面量（本文件自身会被扫描）。"""
+    bs = chr(92)
+    fs = "/"
+    return [
+        "C:" + bs + "Users" + bs + "Administrator",
+        "C:" + bs * 2 + "Users" + bs * 2 + "Administrator",
+        "C:" + fs + "Users" + fs + "Administrator",
+    ]
 
 
 def _tracked_files():
@@ -32,12 +46,7 @@ def _tracked_files():
 
 
 def test_no_windows_user_home_leak():
-    bs = chr(92)
-    forbidden = [
-        "C:" + bs + "Users" + bs + "Administrator",
-        "C:" + bs * 2 + "Users" + bs * 2 + "Administrator",
-        "C:/Users/Administrator",
-    ]
+    needles = _forbidden_needles()
     offenders = []
     for rel in _tracked_files():
         p = ROOT / rel
@@ -45,10 +54,17 @@ def test_no_windows_user_home_leak():
             text = p.read_text(encoding="utf-8")
         except (UnicodeDecodeError, OSError):
             continue  # 二进制/不可读文件跳过
-        for needle in forbidden:
+        for needle in needles:
             if needle in text:
                 offenders.append((rel, needle))
     assert not offenders, "跟踪文件仍含本机用户目录路径：%r" % offenders[:10]
+
+
+def test_guard_file_self_clean():
+    # 不依赖 git 跟踪状态：直接读自身源码，任何完整路径字面量都不允许出现。
+    text = Path(__file__).read_text(encoding="utf-8")
+    for needle in _forbidden_needles():
+        assert needle not in text, "守门测试自身不得包含完整本机路径字面量：%r" % needle
 
 
 def test_sanitizer_redacts_home():
