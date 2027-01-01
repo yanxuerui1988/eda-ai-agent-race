@@ -67,12 +67,17 @@ def test_guard_file_self_clean():
         assert needle not in text, "守门测试自身不得包含完整本机路径字面量：%r" % needle
 
 
-def test_sanitizer_redacts_home():
+def test_sanitizer_redacts_home(monkeypatch):
+    # 跨平台：Windows 上 expanduser 对本机 home 的字面替换会掩盖正则对
+    # JSON 双反斜杠/UNC 形态的缺口；统一把 home 置为不匹配值，强制走平台无关正则。
+    monkeypatch.setattr("os.path.expanduser", lambda *a, **k: "/nonexistent-home")
     sys.path.insert(0, str(ROOT / "tools"))
     import compile_advice_sweep as cas
     bs = chr(92)
     single = "C:" + bs + "Users" + bs + "Administrator" + bs + "AppData" + bs + "x.ino"
     doubled = "C:" + bs * 2 + "Users" + bs * 2 + "Administrator" + bs * 2 + "AppData"
-    out = cas._sanitize_paths(single + " " + doubled)
+    unc = bs * 2 + "srv" + bs + "share" + bs + "Users" + bs + "Administrator" + bs + "x.txt"
+    out = cas._sanitize_paths(single + " " + doubled + " " + unc)
     assert "Administrator" not in out
-    assert "<HOME>" in out
+    assert "share" not in out
+    assert out.count("<HOME>") == 3

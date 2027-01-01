@@ -36,12 +36,12 @@ MAX_DECODE_ROUNDS = 4
 _SEG = r"[^\\/\"'\s`\],;，；、。：:（）【】《》」』{}]+"
 _TAIL = r"(?:[\\/][^\s\"')\]`;，；、。：:（）【】《》」』{}]*)?"
 _DRIVE_PATH_RE = re.compile(
-    r"[a-z]:[\\/]+users[\\/]" + _SEG + _TAIL,
+    r"[a-z]:[\\/]+users[\\/]+" + _SEG + _TAIL,
     re.IGNORECASE,
 )
 # UNC：双反斜杠 + 服务器 + 共享名 + Users + 用户名（注释不写完整样例，避免自匹配）
 _UNC_PATH_RE = re.compile(
-    r"\\\\[a-z0-9._$-]+\\[a-z0-9._$-]+\\users\\" + _SEG + _TAIL,
+    r"\\\\[a-z0-9._$-]+[\\/]+[a-z0-9._$-]+[\\/]+users[\\/]+" + _SEG + _TAIL,
     re.IGNORECASE,
 )
 # 环境变量形态（源码中拼接，避免本文件自匹配）。
