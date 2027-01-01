@@ -9,7 +9,7 @@
 - 文件：`tests/fixtures/yuzuki_esp32s3.net`
 - 来源：立创开源硬件平台工程 **YuzukiESP32 S3 ESP32S3 WiFi 开发板**
   （`https://u.lceda.cn/100askteam/yuzukiesp32_copy`，工程成员 YuzukiTsuru，克隆自 YuzukiESP32 ESP32-SOLO WiFi 开发板）
-- 许可：平台页面标注为 **CERN Open Hardware Licence**（具体版本以平台工程页与工程内许可文件为准）。
+- 许可：平台工程页「开源协议」字段标注为 **CERN Open Hardware License**（2027-01-01 检索该页面未标注 S/W/P 具体版本号；本仓不臆测版本，具体以平台工程页与工程内许可文件为准）。
 - 使用方式：本仓仅保存从该工程**网页版编辑器导出的 Protel2 网表文本**，作为引脚解析与规则扫描的离线测试夹具；**未复制**其原理图、PCB、Gerber、固件源码或任何图片，未修改导出的网表文本。
 - 版权归原作者及权利人所有；如权利人认为该网表文本不宜随本仓分发，可联系作者移除，移除后对应测试用例将一并调整。
 
