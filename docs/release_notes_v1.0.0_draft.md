@@ -1,6 +1,6 @@
 # PinPilot v1.0.0 Release Notes 草稿（未发布）
 
-> 状态：r38 发布候选定稿（2027-01-01）。已按 DeepSeek 第三十五轮终审修正 3 处措辞并完成 sanitize 单一真源加固；CI run#47 SUCCESS（run#45 曾因同一脱敏问题失败，记录保留在 Actions 历史）。本文件是**草稿**，不代表已创建 tag 或 GitHub Release，也不代表赛事表单已更新。
+> 状态：r39 发布候选定稿（2027-01-01）。已按 DeepSeek 第三十五轮终审修正 3 处措辞并完成 sanitize 单一真源加固；r38（`8851efc`）双平台复跑全绿、CI run#48 SUCCESS（run#45 曾因同一脱敏问题失败，记录保留在 Actions 历史）。本文件是**草稿**，不代表已创建 tag 或 GitHub Release，也不代表赛事表单已更新。
 > 所有对外数字以 `docs/统一数字口径表.md` 为唯一来源；发布前必须完成文末「发布前复核与操作清单」。
 > 本文件引用的证据文件均在仓库内；`docs/` 下 JSON/LOG/HTML 证据已做本机目录脱敏。
 
@@ -12,7 +12,7 @@
 
 **仓库**：https://github.com/yanxuerui1988/eda-ai-agent-race
 **主推演示视频（抖音，96.32 秒 EDA 画板实测版）**：https://www.douyin.com/video/7723436441635720463
-**版本基线**：annotated tag `v1.0.0`，指向 main 顶部提交 `【发布前回填：短 SHA】`；代码基线 r36 提交 `65c3dfc`，CI run#46（2027-01-01）SUCCESS，发布时以 Actions 最新 run 为准。
+**版本基线**：annotated tag `v1.0.0`，指向 main 顶部提交 `【发布前回填：短 SHA】`；代码基线 r38 提交 `8851efc`（r39 为文档定稿提交，tag 以发布时 main HEAD 为准），CI run#48（2027-01-01）SUCCESS，发布时以 Actions 最新 run 为准。
 
 PinPilot 是一个面向嘉立创 EDA 工程的 AI Agent 工具链：读取 `lceda-pro` CLI 导出的 Protel2 网表 → 按芯片手册与 34 条静态规则审计引脚冲突 → 调用大模型生成 Arduino 固件 → 按 compile / upload / serial 四阶段在真实硬件上验证 → 失败回灌修复，并提供 CLI、本地控制台与 MCP 五种工具（parse / generate / verify / pins / advise）。本 Release 同时公开全部离线回归、真实编译与上板证据，**不利数字与失败样本全部保留**。
 
@@ -40,7 +40,7 @@ PinPilot 是一个面向嘉立创 EDA 工程的 AI Agent 工具链：读取 `lce
 
 - 静态规则库 **34 条**（error 19 阻断 / warn 15 提示），`docs/规则库.md` 与 `pinpilot/rules.py` 自动一致性校验。
 - MCP 自检 **10 步 / 5 个工具**（parse / generate / verify / pins / advise）；修复守门 **3/3**（确定性构造样例，非模型真实修复过程）。
-- 离线回归 **394 passed**（`PINPILOT_MOCK=1 python -m pytest tests -q`，无需 API Key、无需开发板）；材料一致性自检 **13/13**。r36 另在云主机 Linux Python 3.12 全新 clone 复跑 **394 passed**，与 Windows 办公机结果一致。
+- 离线回归 **394 passed**（`PINPILOT_MOCK=1 python -m pytest tests -q`，无需 API Key、无需开发板）；材料一致性自检 **13/13**。r38 在云主机 Linux Python 3.12 全新 clone 复跑 **394 passed in 15.74s**，与 Windows 办公机 394 passed in 106.70s 结果一致，CI run#48 SUCCESS。
 - Casepack 判定矩阵 **13 个样本**：`STATIC_ONLY_MATCH 5 / unverified 8`；范围分布 `static_only 5 / needs_board 2 / unverified 6`；原因分布 `no_code_binding 6 / failed_stage_non_static 2 / env_missing 0`。**其中 `STATIC_ONLY_MATCH 5` 指 5 个样本静态范围一致（非全链通过，不得写成「5/13 通过」）；`unverified 8` = `needs_board 2` + `unverified 6`。**
 - GitHub Actions CI 每次 push 运行离线回归与全部静态门禁；**CI 不安装 arduino-cli、不连接开发板，CI 绿灯仅表示离线门禁通过，不代表 CI 跑过编译或硬件测试**。工作流见 `.github/workflows/ci.yml`。
 
@@ -49,7 +49,7 @@ PinPilot 是一个面向嘉立创 EDA 工程的 AI Agent 工具链：读取 `lce
 - 旧 DeepSeek Key 涉及 9 个历史 commit：2026-12-25 已在 DeepSeek 后台删除并轮换（实测旧 Key 返回 401）；2026-12-28 用 `git filter-repo --replace-text` 重写全历史（105 个 commit，占位符 `REDACTED_OLD_DEEPSEEK_KEY`），`tools/check_secrets.py --history` 全历史扫描 PASS（白名单仅 2 行 2026-12-28 前的假 Key 测试桩，均带理由）。GitHub 侧对旧 SHA 缓存对象的 GC 不受本地控制，不声称「所有缓存均已删除」。
 - r35 新增 `tools/check_local_paths.py`：扫描前做 URL 解码（最多 4 轮）与反斜杠/斜杠转义归一（最多 4 轮），覆盖小写盘符、正反斜杠混用、UNC、`\\?\` 长路径前缀、`%USERPROFILE%` 自定义目录段、8.3 短名与 JSON 多层转义；工作树模式命中即失败，`--history` 对可达历史 blob 做只读扫描并把脱敏计数接入 CI（只报告、不 FAIL）。当前 HEAD 工作树扫描 0 命中。
 - r36 修复脱敏函数对连续分隔符形态的替换缺口：`users` 后分隔符由单个放宽为一个以上（UNC 各段同步），JSON 双反斜杠形态在原始文本替换阶段即可脱敏；该问题由云主机 Linux 全新检出与 CI 非 Administrator 用户 runner 先后暴露（Windows 本机 expanduser 字面替换曾掩盖），回归测试已用 monkeypatch 屏蔽本机 home，强制各平台走同一正则路径。
-- **历史 blob 边界（主动披露）**：r37 提交（`295769b`）后在云主机对公开仓**全新 clone** 实测：可达历史 **1059 个 blob**，其中 **269 个历史 blob 命中**、**640 条**去重后的文本形态（同一逻辑路径在编译器诊断行、JSON 转义与原文中的重复形态已合并计数；枚举范围为 `git rev-list --objects --all` 可达对象再 `cat-file --batch` 解析，**不用 `--batch-all-objects`**，因后者含本机悬空对象、新鲜 clone 不可复现）。只读复跑：`python tools/check_local_paths.py --history`，预期退出码 0、输出脱敏摘要（blob 总数 / 命中 blob / 命中条数，`--json` 可机读）。早期误入库的 `build_esp*/` 编译依赖文件，以及脱敏前的文档/日志，其历史 blob 中可能仍含旧本机目录字符串；这些字符串**不是凭据、不含任何 Key**。我们未对历史做第二次 filter-repo 重写，以避免再次变更全部 SHA 与已发布链接。**GitHub 自动生成的 Source code (zip/tar.gz) 基于 tag/HEAD 树，不包含历史 blob。** r38 加固提交会增加少量 blob（命中 blob 与命中条数预期不变，仍为 269/640）；**v1.0.0 tag 必须指向发布前 main HEAD，tag 与 main 为同一 SHA，tag 后不再推 main，直到赛事表单提交完成**；若发布后还要改文档，发 v1.0.1，不移动已发布 tag。发布时以 tag 全新 clone 复跑上述命令，把 tag 实测 blob 总数回填到 GitHub Release 正文（本草稿不自我引用计数）。
+- **历史 blob 边界（主动披露）**：r38 提交（`8851efc`）后在云主机对公开仓**全新 clone** 实测：可达历史 **1063 个 blob**，其中 **269 个历史 blob 命中**、**640 条**去重后的文本形态（同一逻辑路径在编译器诊断行、JSON 转义与原文中的重复形态已合并计数；枚举范围为 `git rev-list --objects --all` 可达对象再 `cat-file --batch` 解析，**不用 `--batch-all-objects`**，因后者含本机悬空对象、新鲜 clone 不可复现）。只读复跑：`python tools/check_local_paths.py --history`，预期退出码 0、输出脱敏摘要（blob 总数 / 命中 blob / 命中条数，`--json` 可机读）。早期误入库的 `build_esp*/` 编译依赖文件，以及脱敏前的文档/日志，其历史 blob 中可能仍含旧本机目录字符串；这些字符串**不是凭据、不含任何 Key**。我们未对历史做第二次 filter-repo 重写，以避免再次变更全部 SHA 与已发布链接。**GitHub 自动生成的 Source code (zip/tar.gz) 基于 tag/HEAD 树，不包含历史 blob。** r39 文档定稿提交会再增加少量 blob（命中 blob 与命中条数预期不变，仍为 269/640）；**v1.0.0 tag 必须指向发布前 main HEAD，tag 与 main 为同一 SHA，tag 后不再推 main，直到赛事表单提交完成**；若发布后还要改文档，发 v1.0.1，不移动已发布 tag。发布时以 tag 全新 clone 复跑上述命令，把 tag 实测 blob 总数回填到 GitHub Release 正文（本草稿不自我引用计数；r38 实测 1063 为最近一次全新 clone 口径）。
 - r35 另将 9 个证据文件（编译日志与 HTML 报告）中的 22 处本机工具链/采集目录路径泛化为占位符；代码中的标准系统目录候选路径与双机操作手册中的工具链安装位置（均不含用户名）保留。
 - 凭据只读审计在 r35 本机工作树扫描 226 个文件命中 0 条（含本机未跟踪内部稿；公开仓跟踪文件与全历史以 `check_secrets.py --history` 为准）。
 
@@ -91,7 +91,7 @@ python tools/check_secrets.py --history
 
 ### 发布前复核（主控执行）
 
-1. r36（`65c3dfc`）CI run#46 为 SUCCESS（run#45 曾因 `test_sanitizer_redacts_home` 在非 Administrator 用户 runner 失败，r36 修复；在云主机 vm 抓 Actions HTML 内嵌 JSON 复核，匿名 API 可能限流）。发布前再确认 main 最新 run 为 SUCCESS。
+1. r38（`8851efc`）CI run#48 为 SUCCESS（run#45 曾因 `test_sanitizer_redacts_home` 在非 Administrator 用户 runner 失败，r36 修复；在云主机 vm 抓 Actions HTML 内嵌 JSON 复核，匿名 API 可能限流）。发布前再确认 main 最新 run 为 SUCCESS。
 2. 云主机全新 clone 公开仓并 `git checkout v1.0.0`（tag 创建后），复跑：
    - `PINPILOT_MOCK=1 python -m pytest tests -q`（应为 394 passed，以实际为准）；
    - `python tools/check_materials.py`（13/13）；
@@ -143,4 +143,4 @@ python tools/check_secrets.py --history
 | 发布顺序：annotated tag → Release → 同日更新赛事三栏 | 第二部分操作清单按此顺序，tag 与 Release 发布动作待项目主确认后执行 |
 | 新增 `THIRD_PARTY_NOTICES.md`（Yuzuki CERN OHL、小智 MIT、工具链不随仓、商标、夹具修改声明） | 已创建；Yuzuki 协议经立创开源平台页面复核为 CERN Open Hardware Licence（具体版本以平台工程页为准） |
 | r36 跨平台复跑：脱敏函数对双反斜杠/UNC 连续分隔符漏替换（Windows 本机 home 字面替换掩盖） | 正则分隔符放宽为一个以上；测试 monkeypatch 屏蔽 expanduser 并新增 UNC 用例；Linux 3.12 全新 clone 394 passed、CI run#46 SUCCESS |
-| r38 第三十五轮终审：3 处措辞风险（编译抖动标题、Case3「全部上板」、矩阵 5/8 误读）、sanitize 单一真源、历史披露补复跑命令、tag/main 同 SHA、表单审核中策略 | 三处措辞已按 DS 建议改写；sanitize_text 抽出 `_redact_raw` 与扫描器共用同一组正则并补 env 自定义段整段替换与归一化兜底，新增小写盘符/8.3/长前缀/URL 编码用例（并入既有测试函数，总数仍 394）；披露段补复跑命令与预期摘要；发布顺序加同 SHA 硬断言；表单策略改为「先 tag/Release，三栏先存草稿，等审核结果或平台确认后一次提交」，最终由项目主拍板 |
+| r38 第三十五轮终审：3 处措辞风险（编译抖动标题、Case3「全部上板」、矩阵 5/8 误读）、sanitize 单一真源、历史披露补复跑命令、tag/main 同 SHA、表单审核中策略 | 三处措辞已按 DS 建议改写；sanitize_text 抽出 `_redact_raw` 与扫描器共用同一组正则并补 env 自定义段整段替换与归一化兜底，新增小写盘符/8.3/长前缀/URL 编码用例（并入既有测试函数，总数仍 394）；披露段补复跑命令与预期摘要；发布顺序加同 SHA 硬断言；表单策略改为「先 tag/Release，三栏先存草稿，等审核结果或平台确认后一次提交」，最终由项目主拍板。r38 验证：Windows 394 passed in 106.70s、Linux 全新 clone 394 passed in 15.74s、材料 13/13、历史 1063/269/640、CI run#48 SUCCESS |
